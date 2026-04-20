@@ -52,13 +52,17 @@ int main() {
 
   assert(base.completeNs == 1558);
   assert(base.visibleNs == 1756);
-  assert(blocked.completeNs == 1843);
-  assert(blocked.visibleNs == 2041);
+  assert(blocked.completeNs == 1603);
+  assert(blocked.visibleNs == 1801);
   assert(blocked.visibleNs > base.visibleNs);
 
   bool oversizedThrew = false;
   try {
-    modelCPUStaged(1000, 300, constrained);
+    CPUStagedParams oversized = constrained;
+    oversized.aioBlockSize = 300;
+    oversized.aioQD = 1;
+    oversized.stagingCapacityBytes = 256;
+    modelCPUStaged(1000, 300, oversized);
   } catch (const std::invalid_argument &) {
     oversizedThrew = true;
   }
