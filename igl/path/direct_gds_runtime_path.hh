@@ -6,11 +6,18 @@
 namespace IGL {
 
 struct DirectGdsRuntimeParams {
+  // Upper bound for the direct tail latency we accept in the public contract.
+  // The runtime path rejects larger tails at construction time.
+  static constexpr uint64_t kMaxDirectTailNs = 1ULL << 60;
+
   uint64_t directTailNs = 500;
 };
 
 class DirectGdsRuntimePath {
  public:
+  static constexpr uint64_t kMaxDirectTailNs =
+      DirectGdsRuntimeParams::kMaxDirectTailNs;
+
   struct CompletionResult {
     uint64_t requestId;
     uint64_t completeTick;
