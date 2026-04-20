@@ -87,6 +87,41 @@ void runSimulatedLibaioTests() {
   assert(rest[0].requestId == 12);
   assert(libaio.completedCount(ioCtx) == 0);
 
+  std::vector<SimulatedLibaio::ReadSubmission> batch;
+  batch.push_back(SimulatedLibaio::ReadSubmission{30, 128, 2600});
+  batch.push_back(SimulatedLibaio::ReadSubmission{31, 256, 2610});
+  libaio.submitReads(ioCtx, batch);
+  assert(libaio.outstandingCount(ioCtx) == 2);
+
+  libaio.notifyLowerCompletion(ioCtx, 30, 2800);
+  libaio.notifyLowerCompletion(ioCtx, 31, 2900);
+
+  std::vector<SimulatedLibaio::WaitResult> batchReady =
+      libaio.getEvents(ioCtx, 2, 2);
+  assert(batchReady.size() == 2);
+  assert(batchReady[0].requestId == 30);
+  assert(batchReady[1].requestId == 31);
+  assert(libaio.completedCount(ioCtx) == 0);
+
+  libaio.submitRead(ioCtx, 40, 64, 3000);
+  std::vector<SimulatedLibaio::ReadSubmission> duplicateBatch;
+  duplicateBatch.push_back(SimulatedLibaio::ReadSubmission{41, 64, 3010});
+  duplicateBatch.push_back(SimulatedLibaio::ReadSubmission{40, 64, 3020});
+
+  bool duplicateThrew = false;
+  try {
+    libaio.submitReads(ioCtx, duplicateBatch);
+  } catch (const std::invalid_argument &) {
+    duplicateThrew = true;
+  }
+  assert(duplicateThrew);
+  assert(libaio.outstandingCount(ioCtx) == 1);
+
+  libaio.notifyLowerCompletion(ioCtx, 40, 3100);
+  auto preserved = libaio.wait(ioCtx);
+  assert(preserved.ready);
+  assert(preserved.requestId == 40);
+
   CPUStagedParams invalidParams = params;
   invalidParams.aioQD = 0;
   SimulatedLibaio invalidLibaio(invalidParams);
@@ -126,8 +161,20 @@ void runSimulatedLibaioTests() {
   assert(threw);
   assert(invalidLibaio.completedCount(badCtx) == 3);
 
+  std::vector<SimulatedLibaio::ReadSubmission> invalidBatch;
+  invalidBatch.push_back(SimulatedLibaio::ReadSubmission{50, 64, 2600});
+  invalidBatch.push_back(SimulatedLibaio::ReadSubmission{51, 64, 2610});
+  invalidLibaio.ioDestroy(badCtx);
+
+  threw = false;
+  try {
+    invalidLibaio.submitReads(badCtx, invalidBatch);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+
   libaio.ioDestroy(ioCtx);
   assert(!ioCtx.valid());
-  invalidLibaio.ioDestroy(badCtx);
   assert(!badCtx.valid());
 }

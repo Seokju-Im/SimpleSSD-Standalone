@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <cassert>
+#include <unordered_set>
 
 namespace IGL {
 
@@ -14,6 +15,23 @@ void SimulatedKernelAioPath::submit(Context &ctx, uint64_t requestId,
     std::abort();
   }
   assert(inserted.second);
+}
+
+void SimulatedKernelAioPath::submitBatch(
+    Context &ctx, const std::vector<Submission> &submissions) {
+  std::unordered_set<uint64_t> batchIds;
+  for (const auto &submission : submissions) {
+    if (ctx.outstanding.count(submission.requestId) != 0 ||
+        !batchIds.emplace(submission.requestId).second) {
+      throw std::invalid_argument("duplicate requestId in batch submit");
+    }
+  }
+
+  for (const auto &submission : submissions) {
+    Completion completion{submission.requestId, submission.submitTick, 0};
+    auto inserted = ctx.outstanding.emplace(submission.requestId, completion);
+    assert(inserted.second);
+  }
 }
 
 void SimulatedKernelAioPath::complete(Context &ctx, uint64_t requestId,

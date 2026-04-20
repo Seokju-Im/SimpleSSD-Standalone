@@ -1,6 +1,8 @@
 #include "igl/path/simulated_libaio.hh"
 
 #include <cassert>
+#include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
 namespace IGL {
@@ -42,6 +44,37 @@ void SimulatedLibaio::submitRead(const ContextHandle &context,
   auto inserted = state.requests.emplace(requestId, RequestState{size, submitTick});
   assert(inserted.second);
   kernelPath.submit(state.kernelCtx, requestId, submitTick);
+}
+
+void SimulatedLibaio::submitReads(
+    const ContextHandle &context,
+    const std::vector<ReadSubmission> &submissions) {
+  if (!context.valid()) {
+    throw std::invalid_argument("invalid io_context_t");
+  }
+
+  auto &state = lookupContext(context);
+  std::unordered_set<uint64_t> batchIds;
+  std::vector<SimulatedKernelAioPath::Submission> kernelSubmissions;
+  kernelSubmissions.reserve(submissions.size());
+
+  for (const auto &submission : submissions) {
+    if (state.requests.count(submission.requestId) != 0 ||
+        !batchIds.emplace(submission.requestId).second) {
+      throw std::invalid_argument("duplicate requestId in batch submit");
+    }
+    kernelSubmissions.push_back(
+        SimulatedKernelAioPath::Submission{submission.requestId,
+                                           submission.submitTick});
+  }
+
+  kernelPath.submitBatch(state.kernelCtx, kernelSubmissions);
+  for (const auto &submission : submissions) {
+    auto inserted = state.requests.emplace(
+        submission.requestId,
+        RequestState{submission.size, submission.submitTick});
+    assert(inserted.second);
+  }
 }
 
 void SimulatedLibaio::notifyLowerCompletion(const ContextHandle &context,

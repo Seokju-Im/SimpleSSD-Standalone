@@ -13,6 +13,12 @@ namespace IGL {
 
 class SimulatedLibaio {
  public:
+  struct ReadSubmission {
+    uint64_t requestId;
+    uint64_t size;
+    uint64_t submitTick;
+  };
+
   struct WaitResult {
     WaitResult() : ready(false), requestId(0), visibleTick(0) {}
     WaitResult(bool ready, uint64_t requestId, uint64_t visibleTick)
@@ -53,6 +59,8 @@ class SimulatedLibaio {
                   uint64_t requestId,
                   uint64_t size,
                   uint64_t submitTick);
+  void submitReads(const ContextHandle &context,
+                   const std::vector<ReadSubmission> &submissions);
   void notifyLowerCompletion(const ContextHandle &context,
                              uint64_t requestId,
                              uint64_t completeTick);
