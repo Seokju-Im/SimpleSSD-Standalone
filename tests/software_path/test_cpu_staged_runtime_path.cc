@@ -1,4 +1,5 @@
 #include <cassert>
+#include <stdexcept>
 
 #include "igl/path/cpu_staged_runtime_path.hh"
 
@@ -28,4 +29,17 @@ void runCPUStagedRuntimePathTests() {
 
   assert(visibleTick == expected.visibleNs);
   assert(runtime.pendingVisibleCount() == 0);
+
+  CPUStagedParams invalidParams;
+  invalidParams.aioQD = 0;
+  CPUStagedRuntimePath invalidRuntime(invalidParams);
+
+  bool threw = false;
+  try {
+    (void)invalidRuntime.onKernelReapedCompletion(1000, 700);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(invalidRuntime.pendingVisibleCount() == 0);
 }

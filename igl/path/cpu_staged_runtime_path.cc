@@ -5,9 +5,14 @@ namespace IGL {
 uint64_t CPUStagedRuntimePath::onKernelReapedCompletion(
     uint64_t kernelCompleteTick, uint64_t size) {
   pendingVisible++;
-  const auto result = modelCPUStaged(kernelCompleteTick, size, storedParams);
-  pendingVisible--;
-  return result.visibleNs;
+  try {
+    const auto result = modelCPUStaged(kernelCompleteTick, size, storedParams);
+    pendingVisible--;
+    return result.visibleNs;
+  } catch (...) {
+    pendingVisible--;
+    throw;
+  }
 }
 
 }  // namespace IGL
