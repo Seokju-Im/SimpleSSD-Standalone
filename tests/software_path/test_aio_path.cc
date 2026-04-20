@@ -6,7 +6,7 @@
 #include "igl/path/aio_path.hh"
 #include "simplessd/sim/trace.hh"
 
-void runCPUSTagedModelTests();
+void runAIOPathTests();
 
 namespace SimpleSSD {
 
@@ -39,9 +39,7 @@ class FakeTarget : public IGL::BlockIOTarget {
 
 }  // namespace
 
-int main() {
-  runCPUSTagedModelTests();
-
+void runAIOPathTests() {
   Engine engine;
   FakeTarget target;
 
@@ -93,6 +91,4 @@ int main() {
   assert(userCallbackFired);
   assert(userCallbackId == bio.id);
   assert(userCallbackTick == expected.visibleNs);
-
-  return 0;
 }

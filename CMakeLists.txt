@@ -157,6 +157,7 @@ add_executable(simplessd-standalone
 target_link_libraries(simplessd-standalone simplessd)
 
 add_executable(software_path_tests
+  tests/software_path/test_main.cc
   tests/software_path/test_cpu_staged_model.cc
   tests/software_path/test_aio_path.cc
   igl/path/aio_path.cc
