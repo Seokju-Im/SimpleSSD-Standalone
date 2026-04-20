@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <unordered_map>
+#include <vector>
 
 namespace IGL {
 
@@ -30,6 +31,10 @@ class SimulatedKernelAioPath {
     std::unordered_map<uint64_t, Completion> outstanding;
     std::deque<Completion> completed;
   };
+
+  void submit(Context &ctx, uint64_t requestId, uint64_t submitTick);
+  void complete(Context &ctx, uint64_t requestId, uint64_t completeTick);
+  std::vector<Completion> getEvents(Context &ctx, size_t minNr, size_t nr);
 };
 
 }  // namespace IGL

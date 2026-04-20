@@ -1,4 +1,5 @@
 #include <cassert>
+#include <vector>
 
 #include "igl/path/simulated_kernel_aio_path.hh"
 
@@ -6,12 +7,35 @@ void runSimulatedKernelAioPathTests() {
   using namespace IGL;
 
   SimulatedKernelAioPath::Context ctx(8);
-  SimulatedKernelAioPath::Context other(2);
+  SimulatedKernelAioPath path;
 
   assert(ctx.maxEvents() == 8);
-  assert(other.maxEvents() == 2);
   assert(ctx.outstandingCount() == 0);
   assert(ctx.completedCount() == 0);
-  assert(other.outstandingCount() == 0);
-  assert(other.completedCount() == 0);
+
+  path.submit(ctx, 11, 100);
+  path.submit(ctx, 12, 110);
+
+  assert(ctx.outstandingCount() == 2);
+  assert(ctx.completedCount() == 0);
+
+  path.complete(ctx, 11, 200);
+  path.complete(ctx, 12, 220);
+
+  assert(ctx.outstandingCount() == 0);
+  assert(ctx.completedCount() == 2);
+
+  std::vector<SimulatedKernelAioPath::Completion> one = path.getEvents(ctx, 1, 1);
+  assert(one.size() == 1);
+  assert(one[0].requestId == 11);
+  assert(one[0].submitTick == 100);
+  assert(one[0].completeTick == 200);
+  assert(ctx.completedCount() == 1);
+
+  std::vector<SimulatedKernelAioPath::Completion> rest = path.getEvents(ctx, 1, 2);
+  assert(rest.size() == 1);
+  assert(rest[0].requestId == 12);
+  assert(rest[0].submitTick == 110);
+  assert(rest[0].completeTick == 220);
+  assert(ctx.completedCount() == 0);
 }

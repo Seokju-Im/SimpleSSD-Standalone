@@ -89,6 +89,7 @@ set(SRC_IGL_PATH
   igl/path/block_io_target.cc
   igl/path/cpu_staged_model.cc
   igl/path/nvfs_path.cc
+  igl/path/simulated_kernel_aio_path.cc
 )
 set(SRC_IGL_TRACE
   igl/trace/trace_config.cc
@@ -166,6 +167,7 @@ add_executable(software_path_tests
   tests/software_path/test_simulated_libaio.cc
   igl/path/aio_path.cc
   igl/path/cpu_staged_model.cc
+  igl/path/simulated_kernel_aio_path.cc
   sim/engine.cc
   util/stopwatch.cc
 )
