@@ -1,4 +1,5 @@
 #include <cassert>
+#include <stdexcept>
 
 #include "igl/path/simulated_libaio.hh"
 
@@ -48,6 +49,46 @@ void runSimulatedLibaioTests() {
   assert(done.visibleTick > 1300);
   assert(libaio.completedCount(ioCtx) == 0);
 
+  libaio.submitRead(ioCtx, 8, 64, 1400);
+  libaio.submitRead(ioCtx, 9, 96, 1500);
+  libaio.notifyLowerCompletion(ioCtx, 8, 1600);
+  libaio.notifyLowerCompletion(ioCtx, 9, 1700);
+
+  auto first = libaio.wait(ioCtx);
+  auto second = libaio.wait(ioCtx);
+  assert(first.ready);
+  assert(second.ready);
+  assert(first.requestId == 8);
+  assert(second.requestId == 9);
+  assert(libaio.completedCount(ioCtx) == 0);
+
+  CPUStagedParams invalidParams = params;
+  invalidParams.aioQD = 0;
+  SimulatedLibaio invalidLibaio(invalidParams);
+  auto badCtx = invalidLibaio.ioSetup(4);
+  invalidLibaio.submitRead(badCtx, 10, 128, 2000);
+  invalidLibaio.notifyLowerCompletion(badCtx, 10, 2100);
+
+  bool threw = false;
+  try {
+    (void)invalidLibaio.wait(badCtx);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(invalidLibaio.completedCount(badCtx) == 1);
+  assert(invalidLibaio.outstandingCount(badCtx) == 0);
+  threw = false;
+  try {
+    (void)invalidLibaio.wait(badCtx);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(invalidLibaio.completedCount(badCtx) == 1);
+
   libaio.ioDestroy(ioCtx);
   assert(!ioCtx.valid());
+  invalidLibaio.ioDestroy(badCtx);
+  assert(!badCtx.valid());
 }

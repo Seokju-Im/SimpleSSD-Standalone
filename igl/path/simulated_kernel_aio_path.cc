@@ -46,4 +46,9 @@ SimulatedKernelAioPath::getEvents(Context &ctx, size_t minNr, size_t nr) {
   return completions;
 }
 
+void SimulatedKernelAioPath::requeueFront(Context &ctx,
+                                          const Completion &completion) {
+  ctx.completed.push_front(completion);
+}
+
 }  // namespace IGL

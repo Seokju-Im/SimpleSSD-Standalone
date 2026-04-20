@@ -64,9 +64,14 @@ SimulatedLibaio::WaitResult SimulatedLibaio::wait(const ContextHandle &context) 
   auto requestIter = state.requests.find(event.requestId);
   assert(requestIter != state.requests.end());
 
-  const uint64_t visibleTick =
-      runtimePath.onKernelReapedCompletion(event.completeTick,
-                                           requestIter->second.size);
+  uint64_t visibleTick = 0;
+  try {
+    visibleTick = runtimePath.onKernelReapedCompletion(event.completeTick,
+                                                       requestIter->second.size);
+  } catch (...) {
+    kernelPath.requeueFront(state.kernelCtx, event);
+    throw;
+  }
   state.requests.erase(requestIter);
   return WaitResult{true, event.requestId, visibleTick};
 }
