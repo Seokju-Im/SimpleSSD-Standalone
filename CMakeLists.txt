@@ -88,6 +88,7 @@ set(SRC_IGL_PATH
   igl/path/aio_path.cc
   igl/path/block_io_target.cc
   igl/path/cpu_staged_model.cc
+  igl/path/nvfs_path.cc
 )
 set(SRC_IGL_TRACE
   igl/trace/trace_config.cc

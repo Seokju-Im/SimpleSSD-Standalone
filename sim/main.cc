@@ -22,6 +22,9 @@
 #include <thread>
 
 #include "bil/entry.hh"
+#include "igl/path/aio_path.hh"
+#include "igl/path/block_io_target.hh"
+#include "igl/path/nvfs_path.hh"
 #include "igl/request/request_generator.hh"
 #include "igl/trace/trace_replayer.hh"
 #include "sil/none/none.hh"
@@ -36,6 +39,8 @@ Engine engine;
 ConfigReader simConfig;
 BIL::DriverInterface *pInterface = nullptr;
 BIL::BlockIOEntry *pBIOEntry = nullptr;
+IGL::BlockIOTarget *pBlockTarget = nullptr;
+IGL::SoftwarePathInterface *pSoftwarePath = nullptr;
 IGL::IOGenerator *pIOGen = nullptr;
 std::ostream *pLog = nullptr;
 std::ostream *pDebugLog = nullptr;
@@ -182,6 +187,10 @@ int main(int argc, char *argv[]) {
   // Create Block I/O Layer
   pBIOEntry =
       new BIL::BlockIOEntry(simConfig, engine, pInterface, pLatencyFile);
+  pBlockTarget = new IGL::BlockIOEntryTarget(*pBIOEntry);
+
+  IGL::CPUStagedParams cpuParams;
+  pSoftwarePath = new IGL::AIOPath(engine, *pBlockTarget, cpuParams);
 
   std::function<void()> endCallback = []() {
     // If stat printout is scheduled, delete it
@@ -196,13 +205,13 @@ int main(int argc, char *argv[]) {
   // Create I/O generator
   switch (simConfig.readUint(CONFIG_GLOBAL, GLOBAL_SIM_MODE)) {
     case MODE_REQUEST_GENERATOR:
-      pIOGen =
-          new IGL::RequestGenerator(engine, *pBIOEntry, endCallback, simConfig);
+      pIOGen = new IGL::RequestGenerator(
+          engine, *pSoftwarePath, endCallback, simConfig);
 
       break;
     case MODE_TRACE_REPLAYER:
-      pIOGen =
-          new IGL::TraceReplayer(engine, *pBIOEntry, endCallback, simConfig);
+      pIOGen = new IGL::TraceReplayer(
+          engine, *pSoftwarePath, endCallback, simConfig);
 
       break;
     default:
@@ -278,14 +287,15 @@ void cleanup(int) {
   // Erase progress
   printf("\33[2K                                                           \r");
 
-  releaseSimpleSSDEngine();
-
   pIOGen->printStats(std::cout);
   engine.printStats(std::cout);
 
   // Cleanup all here
-  delete pInterface;
   delete pIOGen;
+  delete pSoftwarePath;
+  delete pBlockTarget;
+  releaseSimpleSSDEngine();
+  delete pInterface;
 
   if (pThread) {
     pThread->join();
