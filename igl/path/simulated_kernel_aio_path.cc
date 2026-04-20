@@ -7,7 +7,9 @@ namespace IGL {
 void SimulatedKernelAioPath::submit(Context &ctx, uint64_t requestId,
                                     uint64_t submitTick) {
   Completion completion{requestId, submitTick, 0};
-  ctx.outstanding.emplace(requestId, completion);
+  std::pair<std::unordered_map<uint64_t, Completion>::iterator, bool> inserted =
+      ctx.outstanding.emplace(requestId, completion);
+  assert(inserted.second);
 }
 
 void SimulatedKernelAioPath::complete(Context &ctx, uint64_t requestId,

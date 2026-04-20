@@ -1,7 +1,31 @@
 #include <cassert>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 #include "igl/path/simulated_kernel_aio_path.hh"
+
+namespace {
+
+void assertDuplicateSubmitFails() {
+  pid_t pid = fork();
+  assert(pid >= 0);
+
+  if (pid == 0) {
+    IGL::SimulatedKernelAioPath::Context ctx(4);
+    IGL::SimulatedKernelAioPath path;
+    path.submit(ctx, 55, 100);
+    path.submit(ctx, 55, 200);
+    _exit(0);
+  }
+
+  int status = 0;
+  pid_t waited = waitpid(pid, &status, 0);
+  assert(waited == pid);
+  assert(WIFSIGNALED(status));
+}
+
+}  // namespace
 
 void runSimulatedKernelAioPathTests() {
   using namespace IGL;
@@ -25,6 +49,11 @@ void runSimulatedKernelAioPathTests() {
   assert(ctx.outstandingCount() == 0);
   assert(ctx.completedCount() == 2);
 
+  std::vector<SimulatedKernelAioPath::Completion> blocked =
+      path.getEvents(ctx, 3, 4);
+  assert(blocked.empty());
+  assert(ctx.completedCount() == 2);
+
   std::vector<SimulatedKernelAioPath::Completion> one = path.getEvents(ctx, 1, 1);
   assert(one.size() == 1);
   assert(one[0].requestId == 11);
@@ -38,4 +67,6 @@ void runSimulatedKernelAioPathTests() {
   assert(rest[0].submitTick == 110);
   assert(rest[0].completeTick == 220);
   assert(ctx.completedCount() == 0);
+
+  assertDuplicateSubmitFails();
 }
