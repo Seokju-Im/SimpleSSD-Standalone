@@ -17,16 +17,16 @@ class SimulatedKernelAioPath {
 
   class Context {
    public:
-    explicit Context(size_t maxEvents) : maxEvents(maxEvents) {}
+    explicit Context(size_t maxEvents) : maxEventsValue(maxEvents) {}
 
-    size_t maxEvents;
-
+    size_t maxEvents() const { return maxEventsValue; }
     size_t outstandingCount() const { return outstanding.size(); }
     size_t completedCount() const { return completed.size(); }
 
    private:
     friend class SimulatedKernelAioPath;
 
+    size_t maxEventsValue;
     std::unordered_map<uint64_t, Completion> outstanding;
     std::deque<Completion> completed;
   };

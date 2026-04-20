@@ -8,12 +8,14 @@ namespace IGL {
 
 class CPUStagedRuntimePath {
  public:
-  explicit CPUStagedRuntimePath(const CPUStagedParams &params) : params(params) {}
+  explicit CPUStagedRuntimePath(const CPUStagedParams &params)
+      : storedParams(params) {}
 
   size_t pendingVisibleCount() const { return pendingVisible; }
+  const CPUStagedParams &params() const { return storedParams; }
 
  private:
-  CPUStagedParams params;
+  CPUStagedParams storedParams;
   size_t pendingVisible = 0;
 };
 
