@@ -1,5 +1,6 @@
 #include <cassert>
 #include <stdexcept>
+#include <vector>
 
 #include "igl/path/simulated_libaio.hh"
 
@@ -62,6 +63,30 @@ void runSimulatedLibaioTests() {
   assert(second.requestId == 9);
   assert(libaio.completedCount(ioCtx) == 0);
 
+  libaio.submitRead(ioCtx, 11, 64, 1800);
+  libaio.submitRead(ioCtx, 12, 96, 1900);
+  libaio.notifyLowerCompletion(ioCtx, 11, 2000);
+  libaio.notifyLowerCompletion(ioCtx, 12, 2100);
+
+  std::vector<IGL::SimulatedLibaio::WaitResult> blocked =
+      libaio.getEvents(ioCtx, 3, 4);
+  assert(blocked.empty());
+  assert(libaio.completedCount(ioCtx) == 2);
+
+  std::vector<IGL::SimulatedLibaio::WaitResult> limited =
+      libaio.getEvents(ioCtx, 2, 1);
+  assert(limited.size() == 1);
+  assert(limited[0].ready);
+  assert(limited[0].requestId == 11);
+  assert(libaio.completedCount(ioCtx) == 1);
+
+  std::vector<IGL::SimulatedLibaio::WaitResult> rest =
+      libaio.getEvents(ioCtx, 1, 2);
+  assert(rest.size() == 1);
+  assert(rest[0].ready);
+  assert(rest[0].requestId == 12);
+  assert(libaio.completedCount(ioCtx) == 0);
+
   CPUStagedParams invalidParams = params;
   invalidParams.aioQD = 0;
   SimulatedLibaio invalidLibaio(invalidParams);
@@ -86,6 +111,20 @@ void runSimulatedLibaioTests() {
   }
   assert(threw);
   assert(invalidLibaio.completedCount(badCtx) == 1);
+
+  invalidLibaio.submitRead(badCtx, 20, 64, 2200);
+  invalidLibaio.submitRead(badCtx, 21, 96, 2300);
+  invalidLibaio.notifyLowerCompletion(badCtx, 20, 2400);
+  invalidLibaio.notifyLowerCompletion(badCtx, 21, 2500);
+
+  threw = false;
+  try {
+    (void)invalidLibaio.getEvents(badCtx, 2, 2);
+  } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(invalidLibaio.completedCount(badCtx) == 3);
 
   libaio.ioDestroy(ioCtx);
   assert(!ioCtx.valid());

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 #include "igl/path/cpu_staged_runtime_path.hh"
 #include "igl/path/simulated_kernel_aio_path.hh"
@@ -55,6 +56,9 @@ class SimulatedLibaio {
   void notifyLowerCompletion(const ContextHandle &context,
                              uint64_t requestId,
                              uint64_t completeTick);
+  std::vector<WaitResult> getEvents(const ContextHandle &context,
+                                    size_t minNr,
+                                    size_t nr);
   WaitResult wait(const ContextHandle &context);
 
   size_t outstandingCount(const ContextHandle &context) const;

@@ -43,13 +43,10 @@ void AIOPath::printStats(std::ostream &out) {
 
 void AIOPath::handleCompletion(uint64_t id) {
   libaio.notifyLowerCompletion(context, id, engine.getCurrentTick());
+  const size_t readyCount = libaio.completedCount(context);
+  const auto results = libaio.getEvents(context, 1, readyCount);
 
-  while (true) {
-    const auto result = libaio.wait(context);
-    if (!result.ready) {
-      break;
-    }
-
+  for (const auto &result : results) {
     auto iter = byRequestId.find(result.requestId);
     assert(iter != byRequestId.end());
 

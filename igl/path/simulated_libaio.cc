@@ -52,28 +52,45 @@ void SimulatedLibaio::notifyLowerCompletion(const ContextHandle &context,
   kernelPath.complete(state.kernelCtx, requestId, completeTick);
 }
 
-SimulatedLibaio::WaitResult SimulatedLibaio::wait(const ContextHandle &context) {
+std::vector<SimulatedLibaio::WaitResult> SimulatedLibaio::getEvents(
+    const ContextHandle &context, size_t minNr, size_t nr) {
   assert(context.valid());
   auto &state = lookupContext(context);
-  auto events = kernelPath.getEvents(state.kernelCtx, 1, 1);
+  auto events = kernelPath.getEvents(state.kernelCtx, minNr, nr);
+  std::vector<WaitResult> results;
+  if (events.empty()) {
+    return results;
+  }
+
+  results.reserve(events.size());
+  size_t processed = 0;
+  try {
+    for (; processed < events.size(); ++processed) {
+      const auto &event = events[processed];
+      auto requestIter = state.requests.find(event.requestId);
+      assert(requestIter != state.requests.end());
+
+      const uint64_t visibleTick = runtimePath.onKernelReapedCompletion(
+          event.completeTick, requestIter->second.size);
+      state.requests.erase(requestIter);
+      results.push_back(WaitResult{true, event.requestId, visibleTick});
+    }
+  } catch (...) {
+    for (size_t idx = events.size(); idx > processed; --idx) {
+      kernelPath.requeueFront(state.kernelCtx, events[idx - 1]);
+    }
+    throw;
+  }
+
+  return results;
+}
+
+SimulatedLibaio::WaitResult SimulatedLibaio::wait(const ContextHandle &context) {
+  auto events = getEvents(context, 1, 1);
   if (events.empty()) {
     return WaitResult{};
   }
-
-  const auto &event = events.front();
-  auto requestIter = state.requests.find(event.requestId);
-  assert(requestIter != state.requests.end());
-
-  uint64_t visibleTick = 0;
-  try {
-    visibleTick = runtimePath.onKernelReapedCompletion(event.completeTick,
-                                                       requestIter->second.size);
-  } catch (...) {
-    kernelPath.requeueFront(state.kernelCtx, event);
-    throw;
-  }
-  state.requests.erase(requestIter);
-  return WaitResult{true, event.requestId, visibleTick};
+  return events.front();
 }
 
 size_t SimulatedLibaio::outstandingCount(const ContextHandle &context) const {
