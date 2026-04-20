@@ -5,10 +5,23 @@
 #include <memory>
 #include <unordered_map>
 
+#include "igl/path/cpu_staged_runtime_path.hh"
+#include "igl/path/simulated_kernel_aio_path.hh"
+
 namespace IGL {
 
 class SimulatedLibaio {
  public:
+  struct WaitResult {
+    WaitResult() : ready(false), requestId(0), visibleTick(0) {}
+    WaitResult(bool ready, uint64_t requestId, uint64_t visibleTick)
+        : ready(ready), requestId(requestId), visibleTick(visibleTick) {}
+
+    bool ready;
+    uint64_t requestId;
+    uint64_t visibleTick;
+  };
+
   class ContextHandle {
    public:
     ContextHandle() = default;
@@ -30,33 +43,48 @@ class SimulatedLibaio {
     std::shared_ptr<State> state;
   };
 
-  ContextHandle ioSetup(uint32_t entries) {
-    (void)entries;
-    auto state = std::make_shared<ContextHandle::State>(nextContextId++);
-    activeContexts.emplace(state->id, state);
-    return ContextHandle(state);
-  }
+  explicit SimulatedLibaio(const CPUStagedParams &params);
 
-  void ioDestroy(ContextHandle &context) {
-    if (!context.state) {
-      return;
-    }
+  ContextHandle ioSetup(uint32_t entries);
+  void ioDestroy(ContextHandle &context);
 
-    auto iter = activeContexts.find(context.state->id);
-    if (iter != activeContexts.end()) {
-      iter->second->alive = false;
-      activeContexts.erase(iter);
-    } else {
-      context.state->alive = false;
-    }
+  void submitRead(const ContextHandle &context,
+                  uint64_t requestId,
+                  uint64_t size,
+                  uint64_t submitTick);
+  void notifyLowerCompletion(const ContextHandle &context,
+                             uint64_t requestId,
+                             uint64_t completeTick);
+  WaitResult wait(const ContextHandle &context);
 
-    context.state.reset();
-  }
-
+  size_t outstandingCount(const ContextHandle &context) const;
+  size_t completedCount(const ContextHandle &context) const;
   size_t activeContextCount() const { return activeContexts.size(); }
 
  private:
+  struct RequestState {
+    RequestState() : size(0), submitTick(0) {}
+    RequestState(uint64_t size, uint64_t submitTick)
+        : size(size), submitTick(submitTick) {}
+
+    uint64_t size;
+    uint64_t submitTick;
+  };
+
+  struct ContextState {
+    explicit ContextState(uint32_t entries) : kernelCtx(entries) {}
+
+    SimulatedKernelAioPath::Context kernelCtx;
+    std::unordered_map<uint64_t, RequestState> requests;
+  };
+
+  ContextState &lookupContext(const ContextHandle &context);
+  const ContextState &lookupContext(const ContextHandle &context) const;
+
   uint64_t nextContextId = 1;
+  SimulatedKernelAioPath kernelPath;
+  CPUStagedRuntimePath runtimePath;
+  std::unordered_map<uint64_t, ContextState> contexts;
   std::unordered_map<uint64_t, std::shared_ptr<ContextHandle::State>>
       activeContexts;
 };

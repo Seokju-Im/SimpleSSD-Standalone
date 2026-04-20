@@ -168,6 +168,7 @@ add_executable(software_path_tests
   igl/path/aio_path.cc
   igl/path/cpu_staged_model.cc
   igl/path/cpu_staged_runtime_path.cc
+  igl/path/simulated_libaio.cc
   igl/path/simulated_kernel_aio_path.cc
   sim/engine.cc
   util/stopwatch.cc
