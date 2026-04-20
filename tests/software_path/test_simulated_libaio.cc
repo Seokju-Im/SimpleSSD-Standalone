@@ -68,9 +68,10 @@ void runSimulatedLibaioTests() {
   libaio.notifyLowerCompletion(ioCtx, 11, 2000);
   libaio.notifyLowerCompletion(ioCtx, 12, 2100);
 
-  std::vector<IGL::SimulatedLibaio::WaitResult> blocked =
-      libaio.getEvents(ioCtx, 3, 4);
-  assert(blocked.empty());
+  auto blocked = libaio.getEventsWithTimeout(ioCtx, 3, 4, false);
+  assert(blocked.events.empty());
+  assert(blocked.wouldBlock);
+  assert(!blocked.timedOut);
   assert(libaio.completedCount(ioCtx) == 2);
 
   std::vector<IGL::SimulatedLibaio::WaitResult> limited =
@@ -86,6 +87,29 @@ void runSimulatedLibaioTests() {
   assert(rest[0].ready);
   assert(rest[0].requestId == 12);
   assert(libaio.completedCount(ioCtx) == 0);
+
+  libaio.submitRead(ioCtx, 13, 64, 2200);
+  libaio.submitRead(ioCtx, 14, 96, 2300);
+  libaio.notifyLowerCompletion(ioCtx, 13, 2400);
+
+  auto wouldBlock = libaio.getEventsWithTimeout(ioCtx, 2, 2, false);
+  assert(wouldBlock.events.empty());
+  assert(wouldBlock.wouldBlock);
+  assert(!wouldBlock.timedOut);
+  assert(libaio.completedCount(ioCtx) == 1);
+
+  auto timedOut = libaio.getEventsWithTimeout(ioCtx, 2, 2, true);
+  assert(timedOut.events.size() == 1);
+  assert(timedOut.events[0].ready);
+  assert(timedOut.events[0].requestId == 13);
+  assert(!timedOut.wouldBlock);
+  assert(timedOut.timedOut);
+  assert(libaio.completedCount(ioCtx) == 0);
+
+  libaio.notifyLowerCompletion(ioCtx, 14, 2500);
+  auto leftover = libaio.wait(ioCtx);
+  assert(leftover.ready);
+  assert(leftover.requestId == 14);
 
   std::vector<SimulatedLibaio::ReadSubmission> batch;
   batch.push_back(SimulatedLibaio::ReadSubmission{30, 128, 2600});

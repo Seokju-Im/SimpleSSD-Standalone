@@ -68,18 +68,30 @@ void SimulatedKernelAioPath::complete(Context &ctx, uint64_t requestId,
 
 std::vector<SimulatedKernelAioPath::Completion>
 SimulatedKernelAioPath::getEvents(Context &ctx, size_t minNr, size_t nr) {
-  std::vector<Completion> completions;
+  return getEventsWithTimeout(ctx, minNr, nr, true).events;
+}
+
+SimulatedKernelAioPath::GetEventsResult
+SimulatedKernelAioPath::getEventsWithTimeout(Context &ctx,
+                                             size_t minNr,
+                                             size_t nr,
+                                             bool timeoutExpired) {
+  GetEventsResult result;
 
   if (ctx.completed.size() < minNr) {
-    return completions;
+    if (!timeoutExpired) {
+      result.wouldBlock = true;
+      return result;
+    }
+    result.timedOut = true;
   }
 
-  while (!ctx.completed.empty() && completions.size() < nr) {
-    completions.push_back(ctx.completed.front());
+  while (!ctx.completed.empty() && result.events.size() < nr) {
+    result.events.push_back(ctx.completed.front());
     ctx.completed.pop_front();
   }
 
-  return completions;
+  return result;
 }
 
 void SimulatedKernelAioPath::requeueFront(Context &ctx,

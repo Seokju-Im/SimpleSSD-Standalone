@@ -92,43 +92,51 @@ void SimulatedLibaio::notifyLowerCompletion(const ContextHandle &context,
 
 std::vector<SimulatedLibaio::WaitResult> SimulatedLibaio::getEvents(
     const ContextHandle &context, size_t minNr, size_t nr) {
+  return getEventsWithTimeout(context, minNr, nr, true).events;
+}
+
+SimulatedLibaio::GetEventsResult SimulatedLibaio::getEventsWithTimeout(
+    const ContextHandle &context, size_t minNr, size_t nr, bool timeoutExpired) {
   assert(context.valid());
   auto &state = lookupContext(context);
-  auto events = kernelPath.getEvents(state.kernelCtx, minNr, nr);
-  std::vector<WaitResult> results;
-  if (events.empty()) {
-    return results;
+  auto kernelResult =
+      kernelPath.getEventsWithTimeout(state.kernelCtx, minNr, nr, timeoutExpired);
+  GetEventsResult result;
+  result.timedOut = kernelResult.timedOut;
+  result.wouldBlock = kernelResult.wouldBlock;
+  if (kernelResult.events.empty()) {
+    return result;
   }
 
-  results.reserve(events.size());
+  result.events.reserve(kernelResult.events.size());
   size_t processed = 0;
   try {
-    for (; processed < events.size(); ++processed) {
-      const auto &event = events[processed];
+    for (; processed < kernelResult.events.size(); ++processed) {
+      const auto &event = kernelResult.events[processed];
       auto requestIter = state.requests.find(event.requestId);
       assert(requestIter != state.requests.end());
 
       const uint64_t visibleTick = runtimePath.onKernelReapedCompletion(
           event.completeTick, requestIter->second.size);
       state.requests.erase(requestIter);
-      results.push_back(WaitResult{true, event.requestId, visibleTick});
+      result.events.push_back(WaitResult{true, event.requestId, visibleTick});
     }
   } catch (...) {
-    for (size_t idx = events.size(); idx > processed; --idx) {
-      kernelPath.requeueFront(state.kernelCtx, events[idx - 1]);
+    for (size_t idx = kernelResult.events.size(); idx > processed; --idx) {
+      kernelPath.requeueFront(state.kernelCtx, kernelResult.events[idx - 1]);
     }
     throw;
   }
 
-  return results;
+  return result;
 }
 
 SimulatedLibaio::WaitResult SimulatedLibaio::wait(const ContextHandle &context) {
-  auto events = getEvents(context, 1, 1);
-  if (events.empty()) {
+  auto result = getEvents(context, 1, 1);
+  if (result.empty()) {
     return WaitResult{};
   }
-  return events.front();
+  return result.front();
 }
 
 size_t SimulatedLibaio::outstandingCount(const ContextHandle &context) const {

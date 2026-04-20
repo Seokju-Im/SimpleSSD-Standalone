@@ -21,6 +21,12 @@ class SimulatedKernelAioPath {
     uint64_t completeTick;
   };
 
+  struct GetEventsResult {
+    std::vector<Completion> events;
+    bool timedOut = false;
+    bool wouldBlock = false;
+  };
+
   class Context {
    public:
     explicit Context(size_t maxEvents) : maxEventsValue(maxEvents) {}
@@ -40,6 +46,10 @@ class SimulatedKernelAioPath {
   void submit(Context &ctx, uint64_t requestId, uint64_t submitTick);
   size_t submitBatch(Context &ctx, const std::vector<Submission> &submissions);
   void complete(Context &ctx, uint64_t requestId, uint64_t completeTick);
+  GetEventsResult getEventsWithTimeout(Context &ctx,
+                                       size_t minNr,
+                                       size_t nr,
+                                       bool timeoutExpired);
   std::vector<Completion> getEvents(Context &ctx, size_t minNr, size_t nr);
   void requeueFront(Context &ctx, const Completion &completion);
 };

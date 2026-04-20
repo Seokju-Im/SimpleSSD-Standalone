@@ -49,23 +49,37 @@ void runSimulatedKernelAioPathTests() {
   assert(ctx.outstandingCount() == 0);
   assert(ctx.completedCount() == 2);
 
-  std::vector<SimulatedKernelAioPath::Completion> blocked =
-      path.getEvents(ctx, 3, 4);
-  assert(blocked.empty());
+  auto wouldBlock = path.getEventsWithTimeout(ctx, 3, 4, false);
+  assert(wouldBlock.events.empty());
+  assert(wouldBlock.wouldBlock);
+  assert(!wouldBlock.timedOut);
   assert(ctx.completedCount() == 2);
+
+  auto timedOut = path.getEventsWithTimeout(ctx, 3, 4, true);
+  assert(timedOut.events.size() == 2);
+  assert(!timedOut.wouldBlock);
+  assert(timedOut.timedOut);
+  assert(timedOut.events[0].requestId == 11);
+  assert(timedOut.events[1].requestId == 12);
+  assert(ctx.completedCount() == 0);
+
+  path.submit(ctx, 21, 300);
+  path.submit(ctx, 22, 310);
+  path.complete(ctx, 21, 400);
+  path.complete(ctx, 22, 420);
 
   std::vector<SimulatedKernelAioPath::Completion> one = path.getEvents(ctx, 1, 1);
   assert(one.size() == 1);
-  assert(one[0].requestId == 11);
-  assert(one[0].submitTick == 100);
-  assert(one[0].completeTick == 200);
+  assert(one[0].requestId == 21);
+  assert(one[0].submitTick == 300);
+  assert(one[0].completeTick == 400);
   assert(ctx.completedCount() == 1);
 
   std::vector<SimulatedKernelAioPath::Completion> rest = path.getEvents(ctx, 1, 2);
   assert(rest.size() == 1);
-  assert(rest[0].requestId == 12);
-  assert(rest[0].submitTick == 110);
-  assert(rest[0].completeTick == 220);
+  assert(rest[0].requestId == 22);
+  assert(rest[0].submitTick == 310);
+  assert(rest[0].completeTick == 420);
   assert(ctx.completedCount() == 0);
 
   assertDuplicateSubmitFails();

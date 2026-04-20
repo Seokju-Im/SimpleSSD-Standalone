@@ -29,6 +29,12 @@ class SimulatedLibaio {
     uint64_t visibleTick;
   };
 
+  struct GetEventsResult {
+    std::vector<WaitResult> events;
+    bool timedOut = false;
+    bool wouldBlock = false;
+  };
+
   class ContextHandle {
    public:
     ContextHandle() = default;
@@ -64,6 +70,10 @@ class SimulatedLibaio {
   void notifyLowerCompletion(const ContextHandle &context,
                              uint64_t requestId,
                              uint64_t completeTick);
+  GetEventsResult getEventsWithTimeout(const ContextHandle &context,
+                                       size_t minNr,
+                                       size_t nr,
+                                       bool timeoutExpired);
   std::vector<WaitResult> getEvents(const ContextHandle &context,
                                     size_t minNr,
                                     size_t nr);
