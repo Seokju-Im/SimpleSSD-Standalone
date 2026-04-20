@@ -29,12 +29,12 @@ namespace {
 
 class FakeTarget : public IGL::BlockIOTarget {
  public:
-  BIL::BIO *lastBIO = nullptr;
+  std::vector<BIL::BIO *> submittedBIOs;
   uint32_t submitCount = 0;
   uint32_t printStatsCount = 0;
 
   void submitIO(BIL::BIO &bio) override {
-    lastBIO = &bio;
+    submittedBIOs.push_back(&bio);
     submitCount++;
   }
 
@@ -66,6 +66,12 @@ void runAIOPathTests() {
   bio.offset = 4096;
   bio.length = 700;
 
+  BIL::BIO bio2;
+  bio2.id = 8;
+  bio2.type = BIL::BIO_READ;
+  bio2.offset = 8192;
+  bio2.length = 256;
+
   bool userCallbackFired = false;
   uint64_t userCallbackId = 0;
   uint64_t userCallbackTick = 0;
@@ -74,23 +80,40 @@ void runAIOPathTests() {
     userCallbackId = id;
     userCallbackTick = engine.getCurrentTick();
   };
+  bool userCallback2Fired = false;
+  uint64_t userCallback2Id = 0;
+  uint64_t userCallback2Tick = 0;
+  bio2.callback = [&](uint64_t id) {
+    userCallback2Fired = true;
+    userCallback2Id = id;
+    userCallback2Tick = engine.getCurrentTick();
+  };
 
   path.submitIO(bio);
+  path.submitIO(bio2);
 
-  assert(target.submitCount == 1);
-  assert(target.lastBIO != nullptr);
-  assert(target.lastBIO != &bio);
-  assert(target.lastBIO->id == bio.id);
-  assert(target.lastBIO->offset == bio.offset);
-  assert(target.lastBIO->length == bio.length);
+  assert(target.submitCount == 2);
+  assert(target.submittedBIOs.size() == 2);
+  assert(target.submittedBIOs[0] != &bio);
+  assert(target.submittedBIOs[0]->id == bio.id);
+  assert(target.submittedBIOs[0]->offset == bio.offset);
+  assert(target.submittedBIOs[0]->length == bio.length);
+  assert(target.submittedBIOs[1] != &bio2);
+  assert(target.submittedBIOs[1]->id == bio2.id);
+  assert(target.submittedBIOs[1]->offset == bio2.offset);
+  assert(target.submittedBIOs[1]->length == bio2.length);
   assert(!userCallbackFired);
+  assert(!userCallback2Fired);
 
-  target.lastBIO->callback(target.lastBIO->id);
+  target.submittedBIOs[1]->callback(target.submittedBIOs[1]->id);
+  target.submittedBIOs[0]->callback(target.submittedBIOs[0]->id);
 
   assert(!userCallbackFired);
+  assert(!userCallback2Fired);
   assert(engine.getCurrentTick() == 0);
 
   const auto expected = IGL::modelCPUStaged(0, bio.length, params);
+  const auto expected2 = IGL::modelCPUStaged(0, bio2.length, params);
 
   while (engine.doNextEvent()) {
   }
@@ -98,6 +121,9 @@ void runAIOPathTests() {
   assert(userCallbackFired);
   assert(userCallbackId == bio.id);
   assert(userCallbackTick == expected.visibleNs);
+  assert(userCallback2Fired);
+  assert(userCallback2Id == bio2.id);
+  assert(userCallback2Tick == expected2.visibleNs);
 
   std::ostringstream out;
   path.printStats(out);

@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <list>
+#include <unordered_map>
 
 #include "igl/path/block_io_target.hh"
 #include "igl/path/cpu_staged_model.hh"
@@ -16,14 +17,18 @@ class AIOPath : public SoftwarePathInterface {
   struct OutstandingIO {
     BIL::BIO wrapped;
     std::function<void(uint64_t)> originalCallback;
+    SimpleSSD::Event visibleEvent;
+    bool visibleScheduled;
+
+    OutstandingIO() : visibleEvent(0), visibleScheduled(false) {}
   };
 
   Engine &engine;
   BlockIOTarget &target;
   SimulatedLibaio libaio;
   SimulatedLibaio::ContextHandle context;
-  SimpleSSD::Event visibleEvent;
   std::list<OutstandingIO> outstanding;
+  std::unordered_map<uint64_t, std::list<OutstandingIO>::iterator> byRequestId;
 
   void handleCompletion(uint64_t);
   void handleVisible(uint64_t);

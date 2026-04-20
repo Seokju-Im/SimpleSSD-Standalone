@@ -122,19 +122,24 @@ LONG WINAPI exceptionHandler(LPEXCEPTION_POINTERS pExceptionInfo) {
 #else
 
 #include <execinfo.h>
+#include <memory>
 #include <unistd.h>
 
 #define FRAMECOUNT 32
 
-static uint8_t stack[SIGSTKSZ * 2];
+static std::unique_ptr<uint8_t[]> stack;
 
 void print_backtrace();
 
 static bool setupStack() {
+  if (!stack) {
+    stack.reset(new uint8_t[SIGSTKSZ * 2]);
+  }
+
   stack_t st;
 
-  st.ss_sp = stack;
-  st.ss_size = sizeof(stack);
+  st.ss_sp = stack.get();
+  st.ss_size = SIGSTKSZ * 2;
   st.ss_flags = 0;
 
   return sigaltstack(&st, nullptr) == 0;

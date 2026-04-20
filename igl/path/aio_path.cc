@@ -1,31 +1,36 @@
 #include "igl/path/aio_path.hh"
 
 #include <cassert>
-
 namespace IGL {
 
 AIOPath::AIOPath(Engine &e, BlockIOTarget &t, const CPUStagedParams &p)
     : engine(e),
       target(t),
       libaio(p),
-      context(libaio.ioSetup(1)),
-      visibleEvent(engine.allocateEvent(
-          [this](uint64_t tick) { handleVisible(tick); })) {}
+      context(libaio.ioSetup(1024)) {}
 
 AIOPath::~AIOPath() {
-  engine.deallocateEvent(visibleEvent);
+  for (auto &entry : outstanding) {
+    if (entry.visibleEvent != 0) {
+      engine.deallocateEvent(entry.visibleEvent);
+    }
+  }
   libaio.ioDestroy(context);
 }
 
 void AIOPath::submitIO(BIL::BIO &bio) {
-  assert(outstanding.empty());
-
   outstanding.emplace_back();
-  auto &entry = outstanding.back();
+  auto entryIter = --outstanding.end();
+  auto &entry = *entryIter;
 
   entry.wrapped = bio;
   entry.originalCallback = bio.callback;
   entry.wrapped.callback = [this](uint64_t id) { handleCompletion(id); };
+  const uint64_t requestId = bio.id;
+  entry.visibleEvent = engine.allocateEvent(
+      [this, requestId](uint64_t) { handleVisible(requestId); });
+  auto inserted = byRequestId.emplace(bio.id, entryIter);
+  assert(inserted.second);
 
   libaio.submitRead(context, entry.wrapped.id, entry.wrapped.length,
                     engine.getCurrentTick());
@@ -37,24 +42,33 @@ void AIOPath::printStats(std::ostream &out) {
 }
 
 void AIOPath::handleCompletion(uint64_t id) {
-  assert(outstanding.size() == 1);
-
-  auto &entry = outstanding.front();
-  assert(entry.wrapped.id == id);
-
   libaio.notifyLowerCompletion(context, id, engine.getCurrentTick());
 
-  const auto result = libaio.wait(context);
-  assert(result.ready);
-  assert(result.requestId == id);
-  engine.scheduleEvent(visibleEvent, result.visibleTick);
+  while (true) {
+    const auto result = libaio.wait(context);
+    if (!result.ready) {
+      break;
+    }
+
+    auto iter = byRequestId.find(result.requestId);
+    assert(iter != byRequestId.end());
+
+    auto &entry = *iter->second;
+    assert(!entry.visibleScheduled);
+    entry.visibleScheduled = true;
+    engine.scheduleEvent(entry.visibleEvent, result.visibleTick);
+  }
 }
 
-void AIOPath::handleVisible(uint64_t) {
-  assert(outstanding.size() == 1);
+void AIOPath::handleVisible(uint64_t id) {
+  auto iter = byRequestId.find(id);
+  assert(iter != byRequestId.end());
 
-  auto entry = outstanding.front();
-  outstanding.pop_front();
+  auto listIter = iter->second;
+  auto entry = *listIter;
+  engine.deallocateEvent(entry.visibleEvent);
+  outstanding.erase(listIter);
+  byRequestId.erase(iter);
 
   if (entry.originalCallback) {
     entry.originalCallback(entry.wrapped.id);
