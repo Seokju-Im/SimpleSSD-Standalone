@@ -2,6 +2,7 @@ void runCPUSTagedModelTests();
 void runAIOPathTests();
 void runSimulatedKernelAioPathTests();
 void runCPUStagedRuntimePathTests();
+void runDirectGdsRuntimePathTests();
 void runSimulatedLibaioTests();
 
 int main() {
@@ -9,6 +10,7 @@ int main() {
   runAIOPathTests();
   runSimulatedKernelAioPathTests();
   runCPUStagedRuntimePathTests();
+  runDirectGdsRuntimePathTests();
   runSimulatedLibaioTests();
   return 0;
 }
