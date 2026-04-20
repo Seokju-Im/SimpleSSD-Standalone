@@ -24,9 +24,9 @@
 
 namespace IGL {
 
-TraceReplayer::TraceReplayer(Engine &e, BIL::BlockIOEntry &b,
+TraceReplayer::TraceReplayer(Engine &e, SoftwarePathInterface &p,
                              std::function<void()> &f, ConfigReader &c)
-    : IOGenerator(e, b, f),
+    : IOGenerator(e, p, f),
       useLBAOffset(false),
       useLBALength(false),
       nextIOIsSync(false),
@@ -177,8 +177,6 @@ void TraceReplayer::printStats(std::ostream &out) {
   out << "I/O (counts): " << io_count << " (Read: " << read_count
       << ", Write: " << write_count << ")" << std::endl;
   out << "*** End of statistics ***" << std::endl;
-
-  bioEntry.printStats(out);
 }
 
 void TraceReplayer::getProgress(float &val) {
@@ -349,7 +347,7 @@ void TraceReplayer::submitIO() {
   bio.offset = linedata.offset;
   bio.length = linedata.length;
 
-  bioEntry.submitIO(bio);
+  softwarePath.submitIO(bio);
 
   io_depth++;
 

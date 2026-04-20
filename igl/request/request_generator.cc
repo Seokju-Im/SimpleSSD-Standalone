@@ -26,9 +26,9 @@
 
 namespace IGL {
 
-RequestGenerator::RequestGenerator(Engine &e, BIL::BlockIOEntry &b,
+RequestGenerator::RequestGenerator(Engine &e, SoftwarePathInterface &p,
                                    std::function<void()> &f, ConfigReader &c)
-    : IOGenerator(e, b, f),
+    : IOGenerator(e, p, f),
       io_submitted(0),
       io_count(0),
       read_count(0),
@@ -130,8 +130,6 @@ void RequestGenerator::printStats(std::ostream &out) {
   out << "I/O (counts): " << io_count << " (Read: " << read_count
       << ", Write: " << io_count - read_count << ")" << std::endl;
   out << "*** End of statistics ***" << std::endl;
-
-  bioEntry.printStats(out);
 }
 
 void RequestGenerator::getProgress(float &val) {
@@ -231,8 +229,8 @@ void RequestGenerator::_submitIO(uint64_t) {
   // push to queue
   io_depth++;
 
-  // Submit to Block I/O entry
-  bioEntry.submitIO(bio);
+  // Submit through the configured software path
+  softwarePath.submitIO(bio);
 
   // Check on-the-fly I/O depth
   rescheduleSubmit(submissionLatency);

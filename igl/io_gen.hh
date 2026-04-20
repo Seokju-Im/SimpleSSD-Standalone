@@ -22,7 +22,7 @@
 #ifndef __IGL_IO_GEN__
 #define __IGL_IO_GEN__
 
-#include "bil/entry.hh"
+#include "igl/path/software_path_interface.hh"
 #include "sim/cfg_reader.hh"
 #include "sim/engine.hh"
 
@@ -31,12 +31,12 @@ namespace IGL {
 class IOGenerator {
  protected:
   Engine &engine;
-  BIL::BlockIOEntry &bioEntry;
+  SoftwarePathInterface &softwarePath;
   std::function<void()> &endCallback;
 
  public:
-  IOGenerator(Engine &e, BIL::BlockIOEntry &b, std::function<void()> &c)
-      : engine(e), bioEntry(b), endCallback(c) {}
+  IOGenerator(Engine &e, SoftwarePathInterface &p, std::function<void()> &c)
+      : engine(e), softwarePath(p), endCallback(c) {}
   virtual ~IOGenerator() {}
 
   virtual void init(uint64_t, uint32_t) = 0;

@@ -27,8 +27,8 @@
 #include <random>
 #include <thread>
 
-#include "bil/entry.hh"
 #include "igl/io_gen.hh"
+#include "igl/path/software_path_interface.hh"
 #include "sim/cfg_reader.hh"
 #include "sim/engine.hh"
 
@@ -85,7 +85,7 @@ class RequestGenerator : public IOGenerator {
   void _iocallback(uint64_t);
 
  public:
-  RequestGenerator(Engine &, BIL::BlockIOEntry &, std::function<void()> &,
+  RequestGenerator(Engine &, SoftwarePathInterface &, std::function<void()> &,
                    ConfigReader &);
   ~RequestGenerator();
 

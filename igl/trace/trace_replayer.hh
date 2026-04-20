@@ -28,8 +28,8 @@
 #include <regex>
 #include <thread>
 
-#include "bil/entry.hh"
 #include "igl/io_gen.hh"
+#include "igl/path/software_path_interface.hh"
 #include "sim/cfg_reader.hh"
 #include "sim/engine.hh"
 
@@ -108,7 +108,7 @@ class TraceReplayer : public IOGenerator {
   void iocallback(uint64_t);
 
  public:
-  TraceReplayer(Engine &, BIL::BlockIOEntry &, std::function<void()> &,
+  TraceReplayer(Engine &, SoftwarePathInterface &, std::function<void()> &,
                 ConfigReader &);
   ~TraceReplayer();
 
