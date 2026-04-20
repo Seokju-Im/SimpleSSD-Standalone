@@ -7,12 +7,14 @@ namespace IGL {
 AIOPath::AIOPath(Engine &e, BlockIOTarget &t, const CPUStagedParams &p)
     : engine(e),
       target(t),
-      params(p),
+      libaio(p),
+      context(libaio.ioSetup(1)),
       visibleEvent(engine.allocateEvent(
           [this](uint64_t tick) { handleVisible(tick); })) {}
 
 AIOPath::~AIOPath() {
   engine.deallocateEvent(visibleEvent);
+  libaio.ioDestroy(context);
 }
 
 void AIOPath::submitIO(BIL::BIO &bio) {
@@ -25,6 +27,8 @@ void AIOPath::submitIO(BIL::BIO &bio) {
   entry.originalCallback = bio.callback;
   entry.wrapped.callback = [this](uint64_t id) { handleCompletion(id); };
 
+  libaio.submitRead(context, entry.wrapped.id, entry.wrapped.length,
+                    engine.getCurrentTick());
   target.submitIO(entry.wrapped);
 }
 
@@ -38,10 +42,12 @@ void AIOPath::handleCompletion(uint64_t id) {
   auto &entry = outstanding.front();
   assert(entry.wrapped.id == id);
 
-  entry.visibleNs =
-      modelCPUStaged(engine.getCurrentTick(), entry.wrapped.length, params)
-          .visibleNs;
-  engine.scheduleEvent(visibleEvent, entry.visibleNs);
+  libaio.notifyLowerCompletion(context, id, engine.getCurrentTick());
+
+  const auto result = libaio.wait(context);
+  assert(result.ready);
+  assert(result.requestId == id);
+  engine.scheduleEvent(visibleEvent, result.visibleTick);
 }
 
 void AIOPath::handleVisible(uint64_t) {

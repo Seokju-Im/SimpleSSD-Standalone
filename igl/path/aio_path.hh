@@ -5,6 +5,7 @@
 
 #include "igl/path/block_io_target.hh"
 #include "igl/path/cpu_staged_model.hh"
+#include "igl/path/simulated_libaio.hh"
 #include "igl/path/software_path_interface.hh"
 #include "sim/engine.hh"
 
@@ -15,14 +16,12 @@ class AIOPath : public SoftwarePathInterface {
   struct OutstandingIO {
     BIL::BIO wrapped;
     std::function<void(uint64_t)> originalCallback;
-    uint64_t visibleNs;
-
-    OutstandingIO() : visibleNs(0) {}
   };
 
   Engine &engine;
   BlockIOTarget &target;
-  CPUStagedParams params;
+  SimulatedLibaio libaio;
+  SimulatedLibaio::ContextHandle context;
   SimpleSSD::Event visibleEvent;
   std::list<OutstandingIO> outstanding;
 
