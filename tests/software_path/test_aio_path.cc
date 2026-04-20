@@ -2,6 +2,7 @@
 #include <cstdarg>
 #include <cstdint>
 #include <exception>
+#include <sstream>
 
 #include "igl/path/aio_path.hh"
 #include "simplessd/sim/trace.hh"
@@ -30,10 +31,16 @@ class FakeTarget : public IGL::BlockIOTarget {
  public:
   BIL::BIO *lastBIO = nullptr;
   uint32_t submitCount = 0;
+  uint32_t printStatsCount = 0;
 
   void submitIO(BIL::BIO &bio) override {
     lastBIO = &bio;
     submitCount++;
+  }
+
+  void printStats(std::ostream &out) override {
+    printStatsCount++;
+    out << "fake-target-stats";
   }
 };
 
@@ -91,4 +98,9 @@ void runAIOPathTests() {
   assert(userCallbackFired);
   assert(userCallbackId == bio.id);
   assert(userCallbackTick == expected.visibleNs);
+
+  std::ostringstream out;
+  path.printStats(out);
+  assert(target.printStatsCount == 1);
+  assert(out.str().find("fake-target-stats") != std::string::npos);
 }

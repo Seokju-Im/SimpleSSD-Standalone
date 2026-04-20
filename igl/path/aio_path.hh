@@ -34,6 +34,7 @@ class AIOPath : public SoftwarePathInterface {
   ~AIOPath() override;
 
   void submitIO(BIL::BIO &) override;
+  void printStats(std::ostream &) override;
 };
 
 }  // namespace IGL

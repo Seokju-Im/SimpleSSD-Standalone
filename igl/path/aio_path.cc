@@ -28,6 +28,10 @@ void AIOPath::submitIO(BIL::BIO &bio) {
   target.submitIO(entry.wrapped);
 }
 
+void AIOPath::printStats(std::ostream &out) {
+  target.printStats(out);
+}
+
 void AIOPath::handleCompletion(uint64_t id) {
   assert(outstanding.size() == 1);
 

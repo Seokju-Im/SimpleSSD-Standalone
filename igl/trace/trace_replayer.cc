@@ -177,6 +177,8 @@ void TraceReplayer::printStats(std::ostream &out) {
   out << "I/O (counts): " << io_count << " (Read: " << read_count
       << ", Write: " << write_count << ")" << std::endl;
   out << "*** End of statistics ***" << std::endl;
+
+  softwarePath.printStats(out);
 }
 
 void TraceReplayer::getProgress(float &val) {

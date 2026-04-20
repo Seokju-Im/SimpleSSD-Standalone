@@ -130,6 +130,8 @@ void RequestGenerator::printStats(std::ostream &out) {
   out << "I/O (counts): " << io_count << " (Read: " << read_count
       << ", Write: " << io_count - read_count << ")" << std::endl;
   out << "*** End of statistics ***" << std::endl;
+
+  softwarePath.printStats(out);
 }
 
 void RequestGenerator::getProgress(float &val) {
