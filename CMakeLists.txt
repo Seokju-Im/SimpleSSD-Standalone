@@ -19,6 +19,8 @@
 cmake_minimum_required(VERSION 3.10)
 project(simplessd-standalone)
 
+enable_testing()
+
 # Add options for debug build
 option(DEBUG_BUILD "Build SimpleSSD-Standalone in debug mode." OFF)
 
@@ -146,3 +148,9 @@ add_executable(simplessd-standalone
   ${SRC_UTIL}
 )
 target_link_libraries(simplessd-standalone simplessd)
+
+add_executable(software_path_tests
+  tests/software_path/test_cpu_staged_model.cc
+)
+target_include_directories(software_path_tests PRIVATE ${PROJECT_SOURCE_DIR})
+add_test(NAME software_path_tests COMMAND software_path_tests)
