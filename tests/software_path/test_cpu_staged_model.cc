@@ -3,7 +3,7 @@
 
 #include "igl/path/cpu_staged_model.hh"
 
-int main() {
+void runCPUSTagedModelTests() {
   using namespace IGL;
 
   CPUStagedParams params;
@@ -67,6 +67,4 @@ int main() {
     oversizedThrew = true;
   }
   assert(oversizedThrew);
-
-  return 0;
 }

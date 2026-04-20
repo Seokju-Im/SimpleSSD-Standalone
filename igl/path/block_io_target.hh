@@ -16,7 +16,7 @@ class BlockIOEntryTarget : public BlockIOTarget {
 
  public:
   explicit BlockIOEntryTarget(BIL::BlockIOEntry &e) : entry(e) {}
-  void submitIO(BIL::BIO &bio) override { entry.submitIO(bio); }
+  void submitIO(BIL::BIO &bio) override;
 };
 
 }  // namespace IGL

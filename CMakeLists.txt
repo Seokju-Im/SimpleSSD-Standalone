@@ -84,6 +84,11 @@ set(SRC_IGL_REQUEST
   igl/request/request_config.cc
   igl/request/request_generator.cc
 )
+set(SRC_IGL_PATH
+  igl/path/aio_path.cc
+  igl/path/block_io_target.cc
+  igl/path/cpu_staged_model.cc
+)
 set(SRC_IGL_TRACE
   igl/trace/trace_config.cc
   igl/trace/trace_replayer.cc
@@ -128,6 +133,7 @@ set(SRC_UTIL
 
 # Source group for MSVC
 SOURCE_GROUP("Source Files\\bil" FILES ${SRC_BIL})
+SOURCE_GROUP("Source Files\\igl\\path" FILES ${SRC_IGL_PATH})
 SOURCE_GROUP("Source Files\\igl\\request" FILES ${SRC_IGL_REQUEST})
 SOURCE_GROUP("Source Files\\igl\\trace" FILES ${SRC_IGL_TRACE})
 SOURCE_GROUP("Source Files\\lib\\drampower" FILES ${SRC_LIB_DRAMPOWER})
@@ -139,6 +145,7 @@ SOURCE_GROUP("Source Files\\util" FILES ${SRC_UTIL})
 # Define executable
 add_executable(simplessd-standalone
   ${SRC_BIL}
+  ${SRC_IGL_PATH}
   ${SRC_IGL_REQUEST}
   ${SRC_IGL_TRACE}
   ${SRC_LIB_DRAMPOWER}
@@ -151,7 +158,11 @@ target_link_libraries(simplessd-standalone simplessd)
 
 add_executable(software_path_tests
   tests/software_path/test_cpu_staged_model.cc
+  tests/software_path/test_aio_path.cc
+  igl/path/aio_path.cc
   igl/path/cpu_staged_model.cc
+  sim/engine.cc
+  util/stopwatch.cc
 )
 target_include_directories(software_path_tests PRIVATE ${PROJECT_SOURCE_DIR})
 add_test(NAME software_path_tests COMMAND software_path_tests)
