@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <cassert>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace IGL {
@@ -17,8 +18,12 @@ void SimulatedKernelAioPath::submit(Context &ctx, uint64_t requestId,
   assert(inserted.second);
 }
 
-void SimulatedKernelAioPath::submitBatch(
+size_t SimulatedKernelAioPath::submitBatch(
     Context &ctx, const std::vector<Submission> &submissions) {
+  if (submissions.empty()) {
+    return 0;
+  }
+
   std::unordered_set<uint64_t> batchIds;
   for (const auto &submission : submissions) {
     if (ctx.outstanding.count(submission.requestId) != 0 ||
@@ -27,11 +32,24 @@ void SimulatedKernelAioPath::submitBatch(
     }
   }
 
-  for (const auto &submission : submissions) {
+  const size_t availableSlots =
+      ctx.maxEventsValue > ctx.outstanding.size()
+          ? ctx.maxEventsValue - ctx.outstanding.size()
+          : 0;
+  if (availableSlots == 0) {
+    throw std::runtime_error("insufficient resources for batch submit");
+  }
+
+  const size_t submitCount =
+      submissions.size() < availableSlots ? submissions.size() : availableSlots;
+  for (size_t idx = 0; idx < submitCount; ++idx) {
+    const auto &submission = submissions[idx];
     Completion completion{submission.requestId, submission.submitTick, 0};
     auto inserted = ctx.outstanding.emplace(submission.requestId, completion);
     assert(inserted.second);
   }
+
+  return submitCount;
 }
 
 void SimulatedKernelAioPath::complete(Context &ctx, uint64_t requestId,

@@ -39,18 +39,20 @@ void SimulatedLibaio::submitRead(const ContextHandle &context,
                                  uint64_t requestId,
                                  uint64_t size,
                                  uint64_t submitTick) {
-  assert(context.valid());
-  auto &state = lookupContext(context);
-  auto inserted = state.requests.emplace(requestId, RequestState{size, submitTick});
-  assert(inserted.second);
-  kernelPath.submit(state.kernelCtx, requestId, submitTick);
+  const size_t submitted =
+      submitReads(context, {ReadSubmission{requestId, size, submitTick}});
+  assert(submitted == 1);
 }
 
-void SimulatedLibaio::submitReads(
+size_t SimulatedLibaio::submitReads(
     const ContextHandle &context,
     const std::vector<ReadSubmission> &submissions) {
   if (!context.valid()) {
     throw std::invalid_argument("invalid io_context_t");
+  }
+
+  if (submissions.empty()) {
+    return 0;
   }
 
   auto &state = lookupContext(context);
@@ -68,13 +70,16 @@ void SimulatedLibaio::submitReads(
                                            submission.submitTick});
   }
 
-  kernelPath.submitBatch(state.kernelCtx, kernelSubmissions);
-  for (const auto &submission : submissions) {
+  const size_t submitted = kernelPath.submitBatch(state.kernelCtx, kernelSubmissions);
+  for (size_t idx = 0; idx < submitted; ++idx) {
+    const auto &submission = submissions[idx];
     auto inserted = state.requests.emplace(
         submission.requestId,
         RequestState{submission.size, submission.submitTick});
     assert(inserted.second);
   }
+
+  return submitted;
 }
 
 void SimulatedLibaio::notifyLowerCompletion(const ContextHandle &context,

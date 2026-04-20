@@ -90,7 +90,8 @@ void runSimulatedLibaioTests() {
   std::vector<SimulatedLibaio::ReadSubmission> batch;
   batch.push_back(SimulatedLibaio::ReadSubmission{30, 128, 2600});
   batch.push_back(SimulatedLibaio::ReadSubmission{31, 256, 2610});
-  libaio.submitReads(ioCtx, batch);
+  size_t batchSubmitted = libaio.submitReads(ioCtx, batch);
+  assert(batchSubmitted == 2);
   assert(libaio.outstandingCount(ioCtx) == 2);
 
   libaio.notifyLowerCompletion(ioCtx, 30, 2800);
@@ -121,6 +122,39 @@ void runSimulatedLibaioTests() {
   auto preserved = libaio.wait(ioCtx);
   assert(preserved.ready);
   assert(preserved.requestId == 40);
+
+  auto partialCtx = libaio.ioSetup(2);
+  libaio.submitRead(partialCtx, 60, 64, 3200);
+
+  std::vector<SimulatedLibaio::ReadSubmission> partialBatch;
+  partialBatch.push_back(SimulatedLibaio::ReadSubmission{61, 64, 3210});
+  partialBatch.push_back(SimulatedLibaio::ReadSubmission{62, 64, 3220});
+  size_t partiallySubmitted = libaio.submitReads(partialCtx, partialBatch);
+  assert(partiallySubmitted == 1);
+  assert(libaio.outstandingCount(partialCtx) == 2);
+
+  std::vector<SimulatedLibaio::ReadSubmission> fullBatch;
+  fullBatch.push_back(SimulatedLibaio::ReadSubmission{63, 64, 3230});
+  fullBatch.push_back(SimulatedLibaio::ReadSubmission{64, 64, 3240});
+  bool resourceThrew = false;
+  try {
+    (void)libaio.submitReads(partialCtx, fullBatch);
+  } catch (const std::runtime_error &) {
+    resourceThrew = true;
+  }
+  assert(resourceThrew);
+
+  libaio.notifyLowerCompletion(partialCtx, 60, 3300);
+  libaio.notifyLowerCompletion(partialCtx, 61, 3400);
+  auto partialFirst = libaio.wait(partialCtx);
+  auto partialSecond = libaio.wait(partialCtx);
+  assert(partialFirst.ready);
+  assert(partialSecond.ready);
+  assert(partialFirst.requestId == 60);
+  assert(partialSecond.requestId == 61);
+
+  libaio.ioDestroy(partialCtx);
+  assert(!partialCtx.valid());
 
   CPUStagedParams invalidParams = params;
   invalidParams.aioQD = 0;
@@ -168,7 +202,7 @@ void runSimulatedLibaioTests() {
 
   threw = false;
   try {
-    invalidLibaio.submitReads(badCtx, invalidBatch);
+    (void)invalidLibaio.submitReads(badCtx, invalidBatch);
   } catch (const std::invalid_argument &) {
     threw = true;
   }

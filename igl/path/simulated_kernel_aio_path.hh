@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <deque>
 #include <unordered_map>
-#include <stdexcept>
 #include <vector>
 
 namespace IGL {
@@ -39,7 +38,7 @@ class SimulatedKernelAioPath {
   };
 
   void submit(Context &ctx, uint64_t requestId, uint64_t submitTick);
-  void submitBatch(Context &ctx, const std::vector<Submission> &submissions);
+  size_t submitBatch(Context &ctx, const std::vector<Submission> &submissions);
   void complete(Context &ctx, uint64_t requestId, uint64_t completeTick);
   std::vector<Completion> getEvents(Context &ctx, size_t minNr, size_t nr);
   void requeueFront(Context &ctx, const Completion &completion);
