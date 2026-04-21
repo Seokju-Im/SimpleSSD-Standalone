@@ -47,11 +47,14 @@ bool SimulatedCuFile::read(const SimulatedNvfs::ContextHandle &ctx,
                            uint64_t requestId,
                            uint64_t gpuPtr,
                            uint64_t size,
-                           uint64_t,
-                           uint64_t,
+                           uint64_t fileOffset,
+                           uint64_t devPtrOffset,
                            uint64_t submitTick) {
   if (handle.fd < 0) {
     throw std::invalid_argument("invalid file handle");
+  }
+  if (fileOffset != 0 || devPtrOffset != 0) {
+    throw std::invalid_argument("offsets are not supported");
   }
 
   return nvfs.submitDirectRead(ctx, requestId, handle.fd, gpuPtr, size,
@@ -71,11 +74,16 @@ SimulatedCuFile::WaitResult SimulatedCuFile::wait(
     return WaitResult{};
   }
 
-  auto visible =
-      runtime.onKernelCompletion(completions[0].requestId,
-                                 completions[0].completeTick);
-  return WaitResult{true, visible.requestId, visible.completeTick,
-                    visible.visibleTick};
+  try {
+    auto visible =
+        runtime.onKernelCompletion(completions[0].requestId,
+                                   completions[0].completeTick);
+    return WaitResult{true, visible.requestId, visible.completeTick,
+                      visible.visibleTick};
+  } catch (...) {
+    nvfs.restoreCompleted(ctx, completions[0]);
+    throw;
+  }
 }
 
 size_t SimulatedCuFile::outstandingCount(const SimulatedNvfs::ContextHandle &ctx) const {

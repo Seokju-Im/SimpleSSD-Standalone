@@ -39,7 +39,17 @@ void SimulatedNvfs::registerFile(const ContextHandle &ctx, int fd) {
 void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
                                    uint64_t gpuPtr,
                                    uint64_t size) {
-  lookupContext(ctx).registeredBuffers.push_back(BufferRegistration{gpuPtr, size});
+  auto &state = lookupContext(ctx);
+  const auto duplicate = std::find_if(
+      state.registeredBuffers.begin(), state.registeredBuffers.end(),
+      [gpuPtr](const BufferRegistration &buffer) {
+        return buffer.gpuPtr == gpuPtr;
+      });
+  if (duplicate != state.registeredBuffers.end()) {
+    throw std::invalid_argument("duplicate gpu buffer");
+  }
+
+  state.registeredBuffers.push_back(BufferRegistration{gpuPtr, size});
 }
 
 void SimulatedNvfs::deregisterFile(const ContextHandle &ctx, int fd) {
@@ -110,6 +120,12 @@ void SimulatedNvfs::notifyLowerCompletion(const ContextHandle &ctx,
   state.completed.push_back(
       Completion{requestId, iter->second.submitTick, completeTick});
   state.outstanding.erase(iter);
+}
+
+void SimulatedNvfs::restoreCompleted(const ContextHandle &ctx,
+                                     Completion completion) {
+  auto &state = lookupContext(ctx);
+  state.completed.push_front(completion);
 }
 
 std::vector<SimulatedNvfs::Completion> SimulatedNvfs::getCompleted(

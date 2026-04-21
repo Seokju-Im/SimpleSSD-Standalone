@@ -34,6 +34,10 @@ void runSimulatedCuFileTests() {
   assert(submitted);
   assert(cufile.outstandingCount(ctx) == 1);
 
+  expectInvalidArgument([&] {
+    (void)cufile.read(ctx, handle, 8, 0x2000, 4096, 1, 0, 1050);
+  });
+
   cufile.notifyLowerCompletion(ctx, 7, 1500);
   auto done = cufile.wait(ctx);
   assert(done.ready);
@@ -52,9 +56,13 @@ void runSimulatedCuFileTests() {
 
   auto staleHandle = cufile.handleRegister(ctx, 13);
   cufile.bufRegister(ctx, 0x3000, 4096);
+  assert(cufile.read(ctx, staleHandle, 9, 0x3000, 512, 0, 0, 2100));
+  cufile.notifyLowerCompletion(ctx, 9, 2150);
+  auto staleDone = cufile.wait(ctx);
+  assert(staleDone.ready);
   cufile.handleDeregister(ctx, staleHandle);
   expectInvalidArgument([&] {
-    (void)cufile.read(ctx, staleHandle, 9, 0x3000, 512, 0, 0, 2100);
+    (void)cufile.read(ctx, staleHandle, 10, 0x3000, 512, 0, 0, 2200);
   });
 
   auto staleBufferHandle = cufile.handleRegister(ctx, 14);

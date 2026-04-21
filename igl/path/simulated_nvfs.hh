@@ -57,6 +57,7 @@ class SimulatedNvfs {
   void notifyLowerCompletion(const ContextHandle &ctx,
                              uint64_t requestId,
                              uint64_t completeTick);
+  void restoreCompleted(const ContextHandle &ctx, Completion completion);
   std::vector<Completion> getCompleted(const ContextHandle &ctx,
                                        size_t minNr,
                                        size_t nr);
