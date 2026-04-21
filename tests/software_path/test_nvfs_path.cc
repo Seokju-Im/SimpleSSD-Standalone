@@ -16,12 +16,16 @@ class FakeTarget : public IGL::BlockIOTarget {
   std::vector<BIL::BIO> submittedCopies;
   uint32_t submitCount = 0;
   uint32_t printStatsCount = 0;
+  bool invokeCallbackImmediately = false;
 
   void submitIO(BIL::BIO &bio) override {
     submittedBIOs.push_back(&bio);
     submittedCallbacks.push_back(bio.callback);
     submittedCopies.push_back(bio);
     submitCount++;
+    if (invokeCallbackImmediately && bio.callback) {
+      bio.callback(bio.id);
+    }
   }
 
   void printStats(std::ostream &out) override {
@@ -100,6 +104,31 @@ void runNVFSPathTests() {
     assert(callbackTicks.size() == 2);
     assert(callbackTicks[0] == 500);
     assert(callbackTicks[1] == 500);
+  }
+
+  {
+    FakeTarget immediateTarget;
+    immediateTarget.invokeCallbackImmediately = true;
+    std::vector<uint64_t> immediateOrder;
+
+    BIL::BIO bioImmediate;
+    bioImmediate.id = 55;
+    bioImmediate.type = BIL::BIO_READ;
+    bioImmediate.offset = 2048;
+    bioImmediate.length = 1024;
+    bioImmediate.callback = [&](uint64_t id) { immediateOrder.push_back(id); };
+
+    IGL::NVFSPath path(engine, immediateTarget);
+    path.submitIO(bioImmediate);
+
+    assert(immediateTarget.submitCount == 1);
+    assert(immediateOrder.empty());
+
+    while (engine.doNextEvent()) {
+    }
+
+    assert(immediateOrder.size() == 1);
+    assert(immediateOrder[0] == bioImmediate.id);
   }
 
   bool postDestroyCallbackFired = false;

@@ -57,11 +57,6 @@ void NVFSPath::submitIO(BIL::BIO &bio) {
   auto inserted = byRequestId.emplace(requestId, entryIter);
   assert(inserted.second);
 
-  const bool submitted = cufile.read(context, fileHandle, requestId, 0,
-                                     entry.wrapped.length, 0, 0,
-                                     engine.getCurrentTick());
-  assert(submitted);
-
   entry.visibleEvent = engine.allocateEvent([this, gate, requestId](uint64_t) {
     if (!gate || !gate->alive.load(std::memory_order_acquire)) {
       return;
@@ -69,7 +64,24 @@ void NVFSPath::submitIO(BIL::BIO &bio) {
     handleVisible(requestId);
   });
 
-  target.submitIO(entry.wrapped);
+  const auto lowerSubmit = [this, entryIter](const SimulatedNvfs::LowerReadRequest &) {
+    target.submitIO(entryIter->wrapped);
+  };
+
+  try {
+    const bool submitted = cufile.read(context, fileHandle, requestId, 0,
+                                       entry.wrapped.length, 0, 0,
+                                       engine.getCurrentTick(), lowerSubmit);
+    assert(submitted);
+  } catch (...) {
+    if (entry.visibleEvent != 0) {
+      engine.deallocateEvent(entry.visibleEvent);
+      entry.visibleEvent = 0;
+    }
+    byRequestId.erase(requestId);
+    outstanding.erase(entryIter);
+    throw;
+  }
 }
 
 void NVFSPath::printStats(std::ostream &out) {
