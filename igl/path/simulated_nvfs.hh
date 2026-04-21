@@ -3,6 +3,7 @@
 #include <deque>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <set>
 #include <unordered_map>
@@ -40,6 +41,18 @@ class SimulatedNvfs {
     uint64_t completeTick;
   };
 
+  using LowerCompletion = std::function<void(uint64_t requestId,
+                                             uint64_t completeTick)>;
+
+  struct LowerReadRequest {
+    uint64_t requestId;
+    uint64_t fileOffset;
+    uint64_t size;
+    LowerCompletion callback;
+  };
+
+  using LowerSubmitter = std::function<void(const LowerReadRequest &)>;
+
   ContextHandle driverOpen();
   void driverClose(ContextHandle &ctx);
 
@@ -54,6 +67,14 @@ class SimulatedNvfs {
                         uint64_t gpuPtr,
                         uint64_t size,
                         uint64_t submitTick);
+  bool submitDirectRead(const ContextHandle &ctx,
+                        uint64_t requestId,
+                        int fd,
+                        uint64_t gpuPtr,
+                        uint64_t size,
+                        uint64_t fileOffset,
+                        uint64_t submitTick,
+                        const LowerSubmitter &lowerSubmit);
   void notifyLowerCompletion(const ContextHandle &ctx,
                              uint64_t requestId,
                              uint64_t completeTick);
@@ -71,6 +92,7 @@ class SimulatedNvfs {
     int fd;
     uint64_t gpuPtr;
     uint64_t size;
+    uint64_t fileOffset;
     uint64_t submitTick;
   };
 

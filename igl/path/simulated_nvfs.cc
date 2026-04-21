@@ -104,6 +104,18 @@ bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
                                      uint64_t gpuPtr,
                                      uint64_t size,
                                      uint64_t submitTick) {
+  return submitDirectRead(ctx, requestId, fd, gpuPtr, size, 0, submitTick,
+                          LowerSubmitter{});
+}
+
+bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
+                                     uint64_t requestId,
+                                     int fd,
+                                     uint64_t gpuPtr,
+                                     uint64_t size,
+                                     uint64_t fileOffset,
+                                     uint64_t submitTick,
+                                     const LowerSubmitter &lowerSubmit) {
   auto &state = lookupContext(ctx);
   if (!state.registeredFiles.count(fd)) {
     throw std::invalid_argument("unregistered file handle");
@@ -126,7 +138,15 @@ bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
   }
 
   state.outstanding.emplace(requestId,
-                            RequestState{fd, gpuPtr, size, submitTick});
+                            RequestState{fd, gpuPtr, size, fileOffset,
+                                         submitTick});
+  if (lowerSubmit) {
+    lowerSubmit(LowerReadRequest{
+        requestId, fileOffset, size,
+        [this, ctx](uint64_t completedId, uint64_t completeTick) {
+          this->notifyLowerCompletion(ctx, completedId, completeTick);
+        }});
+  }
   return true;
 }
 
