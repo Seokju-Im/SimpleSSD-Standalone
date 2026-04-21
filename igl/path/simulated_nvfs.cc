@@ -1,5 +1,6 @@
 #include "igl/path/simulated_nvfs.hh"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace IGL {
@@ -38,8 +39,7 @@ void SimulatedNvfs::registerFile(const ContextHandle &ctx, int fd) {
 void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
                                    uint64_t gpuPtr,
                                    uint64_t size) {
-  (void)size;
-  lookupContext(ctx).registeredBuffers.insert(gpuPtr);
+  lookupContext(ctx).registeredBuffers.push_back(BufferRegistration{gpuPtr, size});
 }
 
 bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
@@ -52,7 +52,17 @@ bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
   if (!state.registeredFiles.count(fd)) {
     throw std::invalid_argument("unregistered file handle");
   }
-  if (!state.registeredBuffers.count(gpuPtr)) {
+  const auto bufferIter = std::find_if(
+      state.registeredBuffers.begin(), state.registeredBuffers.end(),
+      [gpuPtr, size](const BufferRegistration &buffer) {
+        if (gpuPtr < buffer.gpuPtr) {
+          return false;
+        }
+
+        const uint64_t offset = gpuPtr - buffer.gpuPtr;
+        return offset <= buffer.size && size <= buffer.size - offset;
+      });
+  if (bufferIter == state.registeredBuffers.end()) {
     throw std::invalid_argument("unregistered gpu buffer");
   }
   if (state.outstanding.count(requestId) != 0) {

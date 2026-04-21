@@ -1,8 +1,8 @@
 #pragma once
 
+#include <deque>
 #include <cstddef>
 #include <cstdint>
-#include <deque>
 #include <memory>
 #include <set>
 #include <unordered_map>
@@ -71,9 +71,14 @@ class SimulatedNvfs {
     uint64_t submitTick;
   };
 
+  struct BufferRegistration {
+    uint64_t gpuPtr;
+    uint64_t size;
+  };
+
   struct ContextState {
     std::set<int> registeredFiles;
-    std::set<uint64_t> registeredBuffers;
+    std::vector<BufferRegistration> registeredBuffers;
     std::unordered_map<uint64_t, RequestState> outstanding;
     std::deque<Completion> completed;
   };
