@@ -1,4 +1,5 @@
 #include <cassert>
+#include <limits>
 #include <stdexcept>
 
 #include "igl/path/direct_gds_runtime_path.hh"
@@ -11,6 +12,17 @@ void expectInvalidArgument(Fn &&fn) {
   try {
     fn();
   } catch (const std::invalid_argument &) {
+    threw = true;
+  }
+  assert(threw);
+}
+
+template <typename Fn>
+void expectOverflowError(Fn &&fn) {
+  bool threw = false;
+  try {
+    fn();
+  } catch (const std::overflow_error &) {
     threw = true;
   }
   assert(threw);
@@ -37,6 +49,12 @@ void runSimulatedCuFileTests() {
   expectInvalidArgument([&] {
     (void)cufile.read(ctx, handle, 8, 0x2000, 4096, 1, 0, 1050);
   });
+  expectInvalidArgument([&] {
+    (void)cufile.read(ctx, handle, 8, 0x2000, 4096, 0, 1, 1050);
+  });
+  expectInvalidArgument([&] {
+    cufile.bufRegister(ctx, 0x2800, 4096);
+  });
 
   cufile.notifyLowerCompletion(ctx, 7, 1500);
   auto done = cufile.wait(ctx);
@@ -53,6 +71,7 @@ void runSimulatedCuFileTests() {
     threw = true;
   }
   assert(threw);
+  cufile.handleDeregister(ctx, badHandle);
 
   auto staleHandle = cufile.handleRegister(ctx, 13);
   cufile.bufRegister(ctx, 0x3000, 4096);
@@ -67,10 +86,52 @@ void runSimulatedCuFileTests() {
 
   auto staleBufferHandle = cufile.handleRegister(ctx, 14);
   cufile.bufRegister(ctx, 0x4000, 4096);
+  assert(cufile.read(ctx, staleBufferHandle, 11, 0x4000, 512, 0, 0, 2200));
+  cufile.notifyLowerCompletion(ctx, 11, 2250);
+  auto bufferDone = cufile.wait(ctx);
+  assert(bufferDone.ready);
   cufile.bufDeregister(ctx, 0x4000);
   expectInvalidArgument([&] {
-    (void)cufile.read(ctx, staleBufferHandle, 10, 0x4000, 512, 0, 0, 2200);
+    (void)cufile.read(ctx, staleBufferHandle, 12, 0x4000, 512, 0, 0, 2300);
   });
+  cufile.handleDeregister(ctx, staleBufferHandle);
+  cufile.bufDeregister(ctx, 0x3000);
+
+  DirectGdsRuntimeParams rollbackParams;
+  rollbackParams.directTailNs = 1;
+  DirectGdsRuntimePath rollbackRuntime(rollbackParams);
+  SimulatedCuFile rollbackCuFile(nvfs, rollbackRuntime);
+
+  auto rollbackCtx = rollbackCuFile.driverOpen();
+  auto rollbackHandle = rollbackCuFile.handleRegister(rollbackCtx, 21);
+  rollbackCuFile.bufRegister(rollbackCtx, 0x5000, 4096);
+  assert(rollbackCuFile.read(rollbackCtx, rollbackHandle, 100, 0x5000, 256, 0,
+                             0, 3000));
+  rollbackCuFile.notifyLowerCompletion(rollbackCtx, 100,
+                                       std::numeric_limits<uint64_t>::max());
+  expectOverflowError([&] {
+    (void)rollbackCuFile.wait(rollbackCtx);
+  });
+  assert(nvfs.completedCount(rollbackCtx) == 1);
+
+  auto safeCtx = rollbackCuFile.driverOpen();
+  auto safeHandle = rollbackCuFile.handleRegister(safeCtx, 22);
+  rollbackCuFile.bufRegister(safeCtx, 0x6000, 4096);
+  assert(rollbackCuFile.read(safeCtx, safeHandle, 101, 0x6000, 256, 0, 0,
+                             4000));
+  rollbackCuFile.notifyLowerCompletion(safeCtx, 101, 4001);
+  auto safeDone = rollbackCuFile.wait(safeCtx);
+  assert(safeDone.ready);
+  assert(safeDone.requestId == 101);
+  assert(safeDone.completeTick == 4001);
+  assert(safeDone.visibleTick == 4002);
+
+  rollbackCuFile.bufDeregister(rollbackCtx, 0x5000);
+  rollbackCuFile.handleDeregister(rollbackCtx, rollbackHandle);
+  rollbackCuFile.driverClose(rollbackCtx);
+  rollbackCuFile.bufDeregister(safeCtx, 0x6000);
+  rollbackCuFile.handleDeregister(safeCtx, safeHandle);
+  rollbackCuFile.driverClose(safeCtx);
 
   cufile.bufDeregister(ctx, 0x2000);
   cufile.handleDeregister(ctx, handle);

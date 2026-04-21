@@ -1,9 +1,27 @@
 #include "igl/path/simulated_nvfs.hh"
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 
 namespace IGL {
+
+namespace {
+
+bool rangeOverlaps(uint64_t startA, uint64_t sizeA, uint64_t startB, uint64_t sizeB) {
+  if (sizeA > 0 && startA > std::numeric_limits<uint64_t>::max() - sizeA) {
+    throw std::invalid_argument("gpu buffer range overflow");
+  }
+  if (sizeB > 0 && startB > std::numeric_limits<uint64_t>::max() - sizeB) {
+    throw std::invalid_argument("gpu buffer range overflow");
+  }
+
+  const uint64_t endA = startA + sizeA;
+  const uint64_t endB = startB + sizeB;
+  return startA < endB && startB < endA;
+}
+
+}  // namespace
 
 SimulatedNvfs::ContextHandle SimulatedNvfs::driverOpen() {
   const uint64_t id = nextContextId++;
@@ -42,11 +60,11 @@ void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
   auto &state = lookupContext(ctx);
   const auto duplicate = std::find_if(
       state.registeredBuffers.begin(), state.registeredBuffers.end(),
-      [gpuPtr](const BufferRegistration &buffer) {
-        return buffer.gpuPtr == gpuPtr;
+      [gpuPtr, size](const BufferRegistration &buffer) {
+        return rangeOverlaps(gpuPtr, size, buffer.gpuPtr, buffer.size);
       });
   if (duplicate != state.registeredBuffers.end()) {
-    throw std::invalid_argument("duplicate gpu buffer");
+    throw std::invalid_argument("overlapping gpu buffer");
   }
 
   state.registeredBuffers.push_back(BufferRegistration{gpuPtr, size});
