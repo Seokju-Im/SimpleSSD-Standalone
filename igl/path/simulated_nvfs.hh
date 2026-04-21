@@ -45,6 +45,8 @@ class SimulatedNvfs {
 
   void registerFile(const ContextHandle &ctx, int fd);
   void registerBuffer(const ContextHandle &ctx, uint64_t gpuPtr, uint64_t size);
+  void deregisterFile(const ContextHandle &ctx, int fd);
+  void deregisterBuffer(const ContextHandle &ctx, uint64_t gpuPtr);
 
   bool submitDirectRead(const ContextHandle &ctx,
                         uint64_t requestId,

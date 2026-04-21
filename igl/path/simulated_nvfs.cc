@@ -42,6 +42,30 @@ void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
   lookupContext(ctx).registeredBuffers.push_back(BufferRegistration{gpuPtr, size});
 }
 
+void SimulatedNvfs::deregisterFile(const ContextHandle &ctx, int fd) {
+  auto &state = lookupContext(ctx);
+  const auto removed = state.registeredFiles.erase(fd);
+  if (removed == 0) {
+    throw std::invalid_argument("unregistered file handle");
+  }
+}
+
+void SimulatedNvfs::deregisterBuffer(const ContextHandle &ctx,
+                                     uint64_t gpuPtr) {
+  auto &state = lookupContext(ctx);
+  const auto originalSize = state.registeredBuffers.size();
+  state.registeredBuffers.erase(
+      std::remove_if(state.registeredBuffers.begin(),
+                     state.registeredBuffers.end(),
+                     [gpuPtr](const BufferRegistration &buffer) {
+                       return buffer.gpuPtr == gpuPtr;
+                     }),
+      state.registeredBuffers.end());
+  if (state.registeredBuffers.size() == originalSize) {
+    throw std::invalid_argument("unregistered gpu buffer");
+  }
+}
+
 bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
                                      uint64_t requestId,
                                      int fd,

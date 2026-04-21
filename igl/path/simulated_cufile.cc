@@ -22,8 +22,14 @@ SimulatedCuFile::FileHandle SimulatedCuFile::handleRegister(
   return FileHandle{fd};
 }
 
-void SimulatedCuFile::handleDeregister(const SimulatedNvfs::ContextHandle &,
-                                       FileHandle) {}
+void SimulatedCuFile::handleDeregister(const SimulatedNvfs::ContextHandle &ctx,
+                                       FileHandle handle) {
+  if (handle.fd < 0) {
+    throw std::invalid_argument("invalid file handle");
+  }
+
+  nvfs.deregisterFile(ctx, handle.fd);
+}
 
 void SimulatedCuFile::bufRegister(const SimulatedNvfs::ContextHandle &ctx,
                                   uint64_t gpuPtr,
@@ -31,8 +37,10 @@ void SimulatedCuFile::bufRegister(const SimulatedNvfs::ContextHandle &ctx,
   nvfs.registerBuffer(ctx, gpuPtr, size);
 }
 
-void SimulatedCuFile::bufDeregister(const SimulatedNvfs::ContextHandle &,
-                                    uint64_t) {}
+void SimulatedCuFile::bufDeregister(const SimulatedNvfs::ContextHandle &ctx,
+                                    uint64_t gpuPtr) {
+  nvfs.deregisterBuffer(ctx, gpuPtr);
+}
 
 bool SimulatedCuFile::read(const SimulatedNvfs::ContextHandle &ctx,
                            FileHandle handle,
