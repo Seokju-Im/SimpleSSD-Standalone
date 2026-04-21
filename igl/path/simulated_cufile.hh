@@ -45,6 +45,10 @@ class SimulatedCuFile {
   bool read(const SimulatedNvfs::ContextHandle &ctx, FileHandle handle,
             uint64_t requestId, uint64_t gpuPtr, uint64_t size,
             uint64_t fileOffset, uint64_t devPtrOffset, uint64_t submitTick);
+  bool read(const SimulatedNvfs::ContextHandle &ctx, FileHandle handle,
+            uint64_t requestId, uint64_t gpuPtr, uint64_t size,
+            uint64_t fileOffset, uint64_t devPtrOffset, uint64_t submitTick,
+            const SimulatedNvfs::LowerSubmitter &lowerSubmit);
   void notifyLowerCompletion(const SimulatedNvfs::ContextHandle &ctx,
                              uint64_t requestId, uint64_t completeTick);
   WaitResult wait(const SimulatedNvfs::ContextHandle &ctx);

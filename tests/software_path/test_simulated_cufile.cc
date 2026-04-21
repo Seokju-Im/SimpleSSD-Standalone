@@ -1,6 +1,8 @@
 #include <cassert>
+#include <functional>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 #include "igl/path/direct_gds_runtime_path.hh"
 #include "igl/path/simulated_cufile.hh"
@@ -28,6 +30,30 @@ void expectOverflowError(Fn &&fn) {
   assert(threw);
 }
 
+class FakeLowerSubmitter {
+ public:
+  struct Emitted {
+    uint64_t requestId;
+    uint64_t offset;
+    uint64_t size;
+    std::function<void(uint64_t, uint64_t)> callback;
+  };
+
+  std::vector<Emitted> emitted;
+
+  void operator()(const IGL::SimulatedNvfs::LowerReadRequest &request) {
+    emitted.push_back(Emitted{request.requestId, request.fileOffset,
+                              request.size, request.callback});
+  }
+};
+
+class ThrowingLowerSubmitter {
+ public:
+  void operator()(const IGL::SimulatedNvfs::LowerReadRequest &) {
+    throw std::runtime_error("lower submit failed");
+  }
+};
+
 void runSimulatedCuFileTests() {
   using namespace IGL;
 
@@ -37,13 +63,20 @@ void runSimulatedCuFileTests() {
   SimulatedNvfs nvfs;
   DirectGdsRuntimePath runtime(params);
   SimulatedCuFile cufile(nvfs, runtime);
+  FakeLowerSubmitter lower;
 
   auto ctx = cufile.driverOpen();
   auto handle = cufile.handleRegister(ctx, 11);
   cufile.bufRegister(ctx, 0x2000, 4096);
+  cufile.bufRegister(ctx, 0x3000, 4096);
 
-  auto submitted = cufile.read(ctx, handle, 7, 0x2000, 4096, 0, 0, 1000);
+  auto submitted = cufile.read(ctx, handle, 7, 0x2000, 4096, 0, 0, 1000,
+                               std::ref(lower));
   assert(submitted);
+  assert(lower.emitted.size() == 1);
+  assert(lower.emitted[0].requestId == 7);
+  assert(lower.emitted[0].offset == 0);
+  assert(lower.emitted[0].size == 4096);
   assert(cufile.outstandingCount(ctx) == 1);
 
   expectInvalidArgument([&] {
@@ -59,27 +92,57 @@ void runSimulatedCuFileTests() {
     cufile.bufRegister(ctx, 0x2800, 4096);
   });
 
-  cufile.notifyLowerCompletion(ctx, 7, 1500);
+  lower.emitted[0].callback(7, 1500);
   auto done = cufile.wait(ctx);
   assert(done.ready);
   assert(done.requestId == 7);
   assert(done.completeTick == 1500);
   assert(done.visibleTick == 2000);
 
+  assert(cufile.read(ctx, handle, 8, 0x3000, 512, 0, 0, 2000,
+                     std::ref(lower)));
+  lower.emitted.back().callback(8, 2300);
+  auto mappedDone = cufile.wait(ctx);
+  assert(mappedDone.ready);
+  assert(mappedDone.requestId == 8);
+  assert(mappedDone.completeTick == 2300);
+  assert(mappedDone.visibleTick == 2800);
+
   bool threw = false;
   auto badHandle = cufile.handleRegister(ctx, 12);
   try {
-    (void)cufile.read(ctx, badHandle, 8, 0x3000, 4096, 0, 0, 2000);
+    (void)cufile.read(ctx, badHandle, 8, 0x5000, 4096, 0, 0, 2000);
   } catch (const std::invalid_argument &) {
     threw = true;
   }
   assert(threw);
   cufile.handleDeregister(ctx, badHandle);
 
+  ThrowingLowerSubmitter throwingLower;
+  const size_t outstandingBeforeThrow = cufile.outstandingCount(ctx);
+  bool threwLower = false;
+  try {
+    (void)cufile.read(ctx, handle, 13, 0x3000, 256, 0, 0, 2100,
+                      std::ref(throwingLower));
+  } catch (const std::runtime_error &) {
+    threwLower = true;
+  }
+  assert(threwLower);
+  assert(cufile.outstandingCount(ctx) == outstandingBeforeThrow);
+  assert(cufile.read(ctx, handle, 13, 0x3000, 256, 0, 0, 2200,
+                     std::ref(lower)));
+  assert(cufile.outstandingCount(ctx) == outstandingBeforeThrow + 1);
+  lower.emitted.back().callback(13, 2600);
+  auto recovered = cufile.wait(ctx);
+  assert(recovered.ready);
+  assert(recovered.requestId == 13);
+  assert(recovered.completeTick == 2600);
+  assert(recovered.visibleTick == 3100);
+
   auto staleHandle = cufile.handleRegister(ctx, 13);
-  cufile.bufRegister(ctx, 0x3000, 4096);
-  assert(cufile.read(ctx, staleHandle, 9, 0x3000, 512, 0, 0, 2100));
-  cufile.notifyLowerCompletion(ctx, 9, 2150);
+  assert(cufile.read(ctx, staleHandle, 9, 0x3000, 512, 0, 0, 2300,
+                     std::ref(lower)));
+  lower.emitted.back().callback(9, 2150);
   auto staleDone = cufile.wait(ctx);
   assert(staleDone.ready);
   cufile.handleDeregister(ctx, staleHandle);
@@ -89,8 +152,9 @@ void runSimulatedCuFileTests() {
 
   auto staleBufferHandle = cufile.handleRegister(ctx, 14);
   cufile.bufRegister(ctx, 0x4000, 4096);
-  assert(cufile.read(ctx, staleBufferHandle, 11, 0x4000, 512, 0, 0, 2200));
-  cufile.notifyLowerCompletion(ctx, 11, 2250);
+  assert(cufile.read(ctx, staleBufferHandle, 11, 0x4000, 512, 0, 0, 2200,
+                     std::ref(lower)));
+  lower.emitted.back().callback(11, 2250);
   auto bufferDone = cufile.wait(ctx);
   assert(bufferDone.ready);
   cufile.bufDeregister(ctx, 0x4000);
@@ -109,9 +173,8 @@ void runSimulatedCuFileTests() {
   auto rollbackHandle = rollbackCuFile.handleRegister(rollbackCtx, 21);
   rollbackCuFile.bufRegister(rollbackCtx, 0x5000, 4096);
   assert(rollbackCuFile.read(rollbackCtx, rollbackHandle, 100, 0x5000, 256, 0,
-                             0, 3000));
-  rollbackCuFile.notifyLowerCompletion(rollbackCtx, 100,
-                                       std::numeric_limits<uint64_t>::max());
+                             0, 3000, std::ref(lower)));
+  lower.emitted.back().callback(100, std::numeric_limits<uint64_t>::max());
   expectOverflowError([&] {
     (void)rollbackCuFile.wait(rollbackCtx);
   });
@@ -121,8 +184,8 @@ void runSimulatedCuFileTests() {
   auto safeHandle = rollbackCuFile.handleRegister(safeCtx, 22);
   rollbackCuFile.bufRegister(safeCtx, 0x6000, 4096);
   assert(rollbackCuFile.read(safeCtx, safeHandle, 101, 0x6000, 256, 0, 0,
-                             4000));
-  rollbackCuFile.notifyLowerCompletion(safeCtx, 101, 4001);
+                             4000, std::ref(lower)));
+  lower.emitted.back().callback(101, 4001);
   auto safeDone = rollbackCuFile.wait(safeCtx);
   assert(safeDone.ready);
   assert(safeDone.requestId == 101);

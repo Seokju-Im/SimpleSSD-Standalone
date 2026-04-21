@@ -61,6 +61,26 @@ bool SimulatedCuFile::read(const SimulatedNvfs::ContextHandle &ctx,
                                submitTick);
 }
 
+bool SimulatedCuFile::read(const SimulatedNvfs::ContextHandle &ctx,
+                           FileHandle handle,
+                           uint64_t requestId,
+                           uint64_t gpuPtr,
+                           uint64_t size,
+                           uint64_t fileOffset,
+                           uint64_t devPtrOffset,
+                           uint64_t submitTick,
+                           const SimulatedNvfs::LowerSubmitter &lowerSubmit) {
+  if (handle.fd < 0) {
+    throw std::invalid_argument("invalid file handle");
+  }
+  if (fileOffset != 0 || devPtrOffset != 0) {
+    throw std::invalid_argument("offsets are not supported");
+  }
+
+  return nvfs.submitDirectRead(ctx, requestId, handle.fd, gpuPtr, size,
+                               fileOffset, submitTick, lowerSubmit);
+}
+
 void SimulatedCuFile::notifyLowerCompletion(const SimulatedNvfs::ContextHandle &ctx,
                                             uint64_t requestId,
                                             uint64_t completeTick) {
