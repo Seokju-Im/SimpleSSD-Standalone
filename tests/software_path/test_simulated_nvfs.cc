@@ -8,7 +8,9 @@ void runSimulatedNvfsTests() {
 
   SimulatedNvfs nvfs;
   auto ctx = nvfs.driverOpen();
+  auto ctxCopy = ctx;
   assert(ctx.valid());
+  assert(ctxCopy.valid());
   assert(nvfs.activeContextCount() == 1);
 
   nvfs.registerFile(ctx, 3);
@@ -38,4 +40,5 @@ void runSimulatedNvfsTests() {
 
   nvfs.driverClose(ctx);
   assert(!ctx.valid());
+  assert(!ctxCopy.valid());
 }

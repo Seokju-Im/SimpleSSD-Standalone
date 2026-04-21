@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -11,14 +12,26 @@ namespace IGL {
 
 class SimulatedNvfs {
  public:
-  struct ContextHandle {
-    size_t id = 0;
-    SimulatedNvfs *owner = nullptr;
-
+  class ContextHandle {
+   public:
     ContextHandle() = default;
-    ContextHandle(size_t id, SimulatedNvfs *owner) : id(id), owner(owner) {}
 
-    bool valid() const { return owner != nullptr; }
+    bool valid() const { return state && state->alive; }
+
+   private:
+    friend class SimulatedNvfs;
+
+    struct State {
+      explicit State(size_t id) : id(id) {}
+
+      size_t id;
+      bool alive = true;
+    };
+
+    explicit ContextHandle(const std::shared_ptr<State> &state)
+        : state(state) {}
+
+    std::shared_ptr<State> state;
   };
 
   struct Completion {
@@ -69,6 +82,8 @@ class SimulatedNvfs {
   const ContextState &lookupContext(const ContextHandle &ctx) const;
 
   uint64_t nextContextId = 1;
+  std::unordered_map<uint64_t, std::shared_ptr<ContextHandle::State>>
+      activeContexts;
   std::unordered_map<uint64_t, ContextState> contexts;
 };
 

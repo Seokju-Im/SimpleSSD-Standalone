@@ -6,8 +6,10 @@ namespace IGL {
 
 SimulatedNvfs::ContextHandle SimulatedNvfs::driverOpen() {
   const uint64_t id = nextContextId++;
+  auto state = std::make_shared<ContextHandle::State>(id);
+  activeContexts.emplace(id, state);
   contexts.emplace(id, ContextState{});
-  return ContextHandle(id, this);
+  return ContextHandle(state);
 }
 
 void SimulatedNvfs::driverClose(ContextHandle &ctx) {
@@ -15,8 +17,18 @@ void SimulatedNvfs::driverClose(ContextHandle &ctx) {
     return;
   }
 
-  contexts.erase(ctx.id);
-  ctx.owner = nullptr;
+  const uint64_t id = ctx.state->id;
+  contexts.erase(id);
+
+  auto activeIter = activeContexts.find(id);
+  if (activeIter != activeContexts.end()) {
+    activeIter->second->alive = false;
+    activeContexts.erase(activeIter);
+  } else {
+    ctx.state->alive = false;
+  }
+
+  ctx.state.reset();
 }
 
 void SimulatedNvfs::registerFile(const ContextHandle &ctx, int fd) {
@@ -97,7 +109,7 @@ SimulatedNvfs::ContextState &SimulatedNvfs::lookupContext(
     throw std::invalid_argument("invalid nvfs context");
   }
 
-  auto iter = contexts.find(ctx.id);
+  auto iter = contexts.find(ctx.state->id);
   if (iter == contexts.end()) {
     throw std::invalid_argument("invalid nvfs context");
   }
@@ -110,7 +122,7 @@ const SimulatedNvfs::ContextState &SimulatedNvfs::lookupContext(
     throw std::invalid_argument("invalid nvfs context");
   }
 
-  auto iter = contexts.find(ctx.id);
+  auto iter = contexts.find(ctx.state->id);
   if (iter == contexts.end()) {
     throw std::invalid_argument("invalid nvfs context");
   }
