@@ -169,6 +169,7 @@ add_executable(software_path_tests
   tests/software_path/test_aio_path.cc
   tests/software_path/test_cpu_staged_runtime_path.cc
   tests/software_path/test_direct_gds_runtime_path.cc
+  tests/software_path/test_nvfs_path.cc
   tests/software_path/test_simulated_kernel_aio_path.cc
   tests/software_path/test_simulated_libaio.cc
   tests/software_path/test_simulated_nvfs.cc
@@ -181,6 +182,7 @@ add_executable(software_path_tests
   igl/path/simulated_libaio.cc
   igl/path/simulated_kernel_aio_path.cc
   igl/path/simulated_nvfs.cc
+  igl/path/nvfs_path.cc
   sim/engine.cc
   util/stopwatch.cc
 )

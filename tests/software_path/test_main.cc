@@ -6,6 +6,7 @@ void runDirectGdsRuntimePathTests();
 void runSimulatedLibaioTests();
 void runSimulatedNvfsTests();
 void runSimulatedCuFileTests();
+void runNVFSPathTests();
 
 int main() {
   runCPUSTagedModelTests();
@@ -16,5 +17,6 @@ int main() {
   runSimulatedLibaioTests();
   runSimulatedNvfsTests();
   runSimulatedCuFileTests();
+  runNVFSPathTests();
   return 0;
 }
