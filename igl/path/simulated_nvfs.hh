@@ -1,0 +1,75 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <set>
+#include <unordered_map>
+#include <vector>
+
+namespace IGL {
+
+class SimulatedNvfs {
+ public:
+  struct ContextHandle {
+    size_t id = 0;
+    SimulatedNvfs *owner = nullptr;
+
+    ContextHandle() = default;
+    ContextHandle(size_t id, SimulatedNvfs *owner) : id(id), owner(owner) {}
+
+    bool valid() const { return owner != nullptr; }
+  };
+
+  struct Completion {
+    uint64_t requestId;
+    uint64_t submitTick;
+    uint64_t completeTick;
+  };
+
+  ContextHandle driverOpen();
+  void driverClose(ContextHandle &ctx);
+
+  void registerFile(const ContextHandle &ctx, int fd);
+  void registerBuffer(const ContextHandle &ctx, uint64_t gpuPtr, uint64_t size);
+
+  bool submitDirectRead(const ContextHandle &ctx,
+                        uint64_t requestId,
+                        int fd,
+                        uint64_t gpuPtr,
+                        uint64_t size,
+                        uint64_t submitTick);
+  void notifyLowerCompletion(const ContextHandle &ctx,
+                             uint64_t requestId,
+                             uint64_t completeTick);
+  std::vector<Completion> getCompleted(const ContextHandle &ctx,
+                                       size_t minNr,
+                                       size_t nr);
+
+  size_t activeContextCount() const;
+  size_t outstandingCount(const ContextHandle &ctx) const;
+  size_t completedCount(const ContextHandle &ctx) const;
+
+ private:
+  struct RequestState {
+    int fd;
+    uint64_t gpuPtr;
+    uint64_t size;
+    uint64_t submitTick;
+  };
+
+  struct ContextState {
+    std::set<int> registeredFiles;
+    std::set<uint64_t> registeredBuffers;
+    std::unordered_map<uint64_t, RequestState> outstanding;
+    std::deque<Completion> completed;
+  };
+
+  ContextState &lookupContext(const ContextHandle &ctx);
+  const ContextState &lookupContext(const ContextHandle &ctx) const;
+
+  uint64_t nextContextId = 1;
+  std::unordered_map<uint64_t, ContextState> contexts;
+};
+
+}  // namespace IGL

@@ -1,0 +1,120 @@
+#include "igl/path/simulated_nvfs.hh"
+
+#include <stdexcept>
+
+namespace IGL {
+
+SimulatedNvfs::ContextHandle SimulatedNvfs::driverOpen() {
+  const uint64_t id = nextContextId++;
+  contexts.emplace(id, ContextState{});
+  return ContextHandle(id, this);
+}
+
+void SimulatedNvfs::driverClose(ContextHandle &ctx) {
+  if (!ctx.valid()) {
+    return;
+  }
+
+  contexts.erase(ctx.id);
+  ctx.owner = nullptr;
+}
+
+void SimulatedNvfs::registerFile(const ContextHandle &ctx, int fd) {
+  lookupContext(ctx).registeredFiles.insert(fd);
+}
+
+void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
+                                   uint64_t gpuPtr,
+                                   uint64_t size) {
+  (void)size;
+  lookupContext(ctx).registeredBuffers.insert(gpuPtr);
+}
+
+bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
+                                     uint64_t requestId,
+                                     int fd,
+                                     uint64_t gpuPtr,
+                                     uint64_t size,
+                                     uint64_t submitTick) {
+  auto &state = lookupContext(ctx);
+  if (!state.registeredFiles.count(fd)) {
+    throw std::invalid_argument("unregistered file handle");
+  }
+  if (!state.registeredBuffers.count(gpuPtr)) {
+    throw std::invalid_argument("unregistered gpu buffer");
+  }
+  if (state.outstanding.count(requestId) != 0) {
+    throw std::invalid_argument("duplicate requestId");
+  }
+
+  state.outstanding.emplace(requestId,
+                            RequestState{fd, gpuPtr, size, submitTick});
+  return true;
+}
+
+void SimulatedNvfs::notifyLowerCompletion(const ContextHandle &ctx,
+                                          uint64_t requestId,
+                                          uint64_t completeTick) {
+  auto &state = lookupContext(ctx);
+  auto iter = state.outstanding.find(requestId);
+  if (iter == state.outstanding.end()) {
+    throw std::invalid_argument("unknown requestId");
+  }
+
+  state.completed.push_back(
+      Completion{requestId, iter->second.submitTick, completeTick});
+  state.outstanding.erase(iter);
+}
+
+std::vector<SimulatedNvfs::Completion> SimulatedNvfs::getCompleted(
+    const ContextHandle &ctx, size_t minNr, size_t nr) {
+  auto &state = lookupContext(ctx);
+  if (state.completed.size() < minNr) {
+    return std::vector<Completion>();
+  }
+
+  std::vector<Completion> completed;
+  while (!state.completed.empty() && completed.size() < nr) {
+    completed.push_back(state.completed.front());
+    state.completed.pop_front();
+  }
+  return completed;
+}
+
+size_t SimulatedNvfs::activeContextCount() const { return contexts.size(); }
+
+size_t SimulatedNvfs::outstandingCount(const ContextHandle &ctx) const {
+  return lookupContext(ctx).outstanding.size();
+}
+
+size_t SimulatedNvfs::completedCount(const ContextHandle &ctx) const {
+  return lookupContext(ctx).completed.size();
+}
+
+SimulatedNvfs::ContextState &SimulatedNvfs::lookupContext(
+    const ContextHandle &ctx) {
+  if (!ctx.valid()) {
+    throw std::invalid_argument("invalid nvfs context");
+  }
+
+  auto iter = contexts.find(ctx.id);
+  if (iter == contexts.end()) {
+    throw std::invalid_argument("invalid nvfs context");
+  }
+  return iter->second;
+}
+
+const SimulatedNvfs::ContextState &SimulatedNvfs::lookupContext(
+    const ContextHandle &ctx) const {
+  if (!ctx.valid()) {
+    throw std::invalid_argument("invalid nvfs context");
+  }
+
+  auto iter = contexts.find(ctx.id);
+  if (iter == contexts.end()) {
+    throw std::invalid_argument("invalid nvfs context");
+  }
+  return iter->second;
+}
+
+}  // namespace IGL

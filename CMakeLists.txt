@@ -93,6 +93,7 @@ set(SRC_IGL_PATH
   igl/path/nvfs_path.cc
   igl/path/simulated_libaio.cc
   igl/path/simulated_kernel_aio_path.cc
+  igl/path/simulated_nvfs.cc
 )
 set(SRC_IGL_TRACE
   igl/trace/trace_config.cc
@@ -169,12 +170,14 @@ add_executable(software_path_tests
   tests/software_path/test_direct_gds_runtime_path.cc
   tests/software_path/test_simulated_kernel_aio_path.cc
   tests/software_path/test_simulated_libaio.cc
+  tests/software_path/test_simulated_nvfs.cc
   igl/path/aio_path.cc
   igl/path/cpu_staged_model.cc
   igl/path/cpu_staged_runtime_path.cc
   igl/path/direct_gds_runtime_path.cc
   igl/path/simulated_libaio.cc
   igl/path/simulated_kernel_aio_path.cc
+  igl/path/simulated_nvfs.cc
   sim/engine.cc
   util/stopwatch.cc
 )
