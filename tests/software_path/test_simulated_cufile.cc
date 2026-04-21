@@ -53,6 +53,9 @@ void runSimulatedCuFileTests() {
     (void)cufile.read(ctx, handle, 8, 0x2000, 4096, 0, 1, 1050);
   });
   expectInvalidArgument([&] {
+    cufile.bufRegister(ctx, 0x2400, 0);
+  });
+  expectInvalidArgument([&] {
     cufile.bufRegister(ctx, 0x2800, 4096);
   });
 

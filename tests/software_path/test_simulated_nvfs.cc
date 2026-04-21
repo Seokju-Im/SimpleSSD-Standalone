@@ -32,6 +32,12 @@ void runSimulatedNvfsTests() {
 
   nvfs.registerFile(ctx, 3);
   nvfs.registerBuffer(ctx, 0x1000, 4096);
+  expectInvalidArgument([&] {
+    nvfs.registerBuffer(ctx, 0x1000, 4096);
+  });
+  expectInvalidArgument([&] {
+    nvfs.registerBuffer(ctx, 0x2000, 0);
+  });
 
   assert(nvfs.submitDirectRead(ctx, 7, 3, 0x1800, 1024, 1000));
   assert(nvfs.outstandingCount(ctx) == 1);

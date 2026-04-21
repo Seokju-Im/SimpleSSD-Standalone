@@ -57,6 +57,10 @@ void SimulatedNvfs::registerFile(const ContextHandle &ctx, int fd) {
 void SimulatedNvfs::registerBuffer(const ContextHandle &ctx,
                                    uint64_t gpuPtr,
                                    uint64_t size) {
+  if (size == 0) {
+    throw std::invalid_argument("zero-length gpu buffer");
+  }
+
   auto &state = lookupContext(ctx);
   const auto duplicate = std::find_if(
       state.registeredBuffers.begin(), state.registeredBuffers.end(),
