@@ -140,12 +140,17 @@ bool SimulatedNvfs::submitDirectRead(const ContextHandle &ctx,
   state.outstanding.emplace(requestId,
                             RequestState{fd, gpuPtr, size, fileOffset,
                                          submitTick});
-  if (lowerSubmit) {
-    lowerSubmit(LowerReadRequest{
-        requestId, fileOffset, size,
-        [this, ctx](uint64_t completedId, uint64_t completeTick) {
-          this->notifyLowerCompletion(ctx, completedId, completeTick);
-        }});
+  try {
+    if (lowerSubmit) {
+      lowerSubmit(LowerReadRequest{
+          requestId, fileOffset, size,
+          [this, ctx](uint64_t completedId, uint64_t completeTick) {
+            this->notifyLowerCompletion(ctx, completedId, completeTick);
+          }});
+    }
+  } catch (...) {
+    state.outstanding.erase(requestId);
+    throw;
   }
   return true;
 }

@@ -24,6 +24,13 @@ class FakeLowerSubmitter {
   }
 };
 
+class ThrowingLowerSubmitter {
+ public:
+  void operator()(const IGL::SimulatedNvfs::LowerReadRequest &) {
+    throw std::runtime_error("lower submit failed");
+  }
+};
+
 template <typename Fn>
 void expectInvalidArgument(Fn &&fn) {
   bool threw = false;
@@ -75,6 +82,25 @@ void runSimulatedNvfsTests() {
   expectInvalidArgument([&] {
     (void)nvfs.submitDirectRead(ctx, 8, 3, 0x1800, 3200, 1020);
   });
+
+  ThrowingLowerSubmitter throwingLower;
+  const size_t outstandingBeforeThrow = nvfs.outstandingCount(ctx);
+  bool threw = false;
+  try {
+    (void)nvfs.submitDirectRead(ctx, 12, 3, 0x1000, 256, 0, 2200,
+                                std::ref(throwingLower));
+  } catch (const std::runtime_error &) {
+    threw = true;
+  }
+  assert(threw);
+  assert(nvfs.outstandingCount(ctx) == outstandingBeforeThrow);
+  assert(nvfs.submitDirectRead(ctx, 12, 3, 0x1000, 256, 0, 2300,
+                               std::ref(lower)));
+  assert(nvfs.outstandingCount(ctx) == outstandingBeforeThrow + 1);
+  lower.emitted.back().callback(12, 2800);
+  auto recovered = nvfs.getCompleted(ctx, 1, 1);
+  assert(recovered.size() == 1);
+  assert(recovered[0].requestId == 12);
 
   expectInvalidArgument([&] {
     nvfs.notifyLowerCompletion(ctx, 99, 1100);
