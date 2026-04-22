@@ -172,7 +172,6 @@ add_executable(software_path_tests
   tests/software_path/test_cpu_staged_runtime_path.cc
   tests/software_path/test_direct_gds_runtime_path.cc
   tests/software_path/test_nvfs_path.cc
-  tests/software_path/test_software_path_factory.cc
   tests/software_path/test_simulated_kernel_aio_path.cc
   tests/software_path/test_simulated_libaio.cc
   tests/software_path/test_simulated_nvfs.cc
@@ -187,9 +186,6 @@ add_executable(software_path_tests
   igl/path/simulated_nvfs.cc
   igl/path/nvfs_path.cc
   sim/engine.cc
-  sim/global_config.cc
-  sim/software_path_factory.cc
-  util/convert.cc
   util/stopwatch.cc
 )
 target_include_directories(software_path_tests PRIVATE ${PROJECT_SOURCE_DIR})
