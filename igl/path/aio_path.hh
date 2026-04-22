@@ -25,6 +25,8 @@ class AIOPath : public SoftwarePathInterface {
 
   Engine &engine;
   BlockIOTarget &target;
+  // Lower submission is delegated through SimulatedLibaio so this wrapper
+  // only owns completion-to-visible bookkeeping.
   SimulatedLibaio libaio;
   SimulatedLibaio::ContextHandle context;
   std::list<OutstandingIO> outstanding;

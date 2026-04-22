@@ -32,9 +32,13 @@ void AIOPath::submitIO(BIL::BIO &bio) {
   auto inserted = byRequestId.emplace(bio.id, entryIter);
   assert(inserted.second);
 
+  const auto lowerSubmit = [this, entryIter](
+                               const SimulatedKernelAioPath::LowerSubmission &) {
+    target.submitIO(entryIter->wrapped);
+  };
+
   libaio.submitRead(context, entry.wrapped.id, entry.wrapped.length,
-                    engine.getCurrentTick());
-  target.submitIO(entry.wrapped);
+                    engine.getCurrentTick(), lowerSubmit);
 }
 
 void AIOPath::printStats(std::ostream &out) {

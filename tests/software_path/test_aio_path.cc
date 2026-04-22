@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <exception>
 #include <sstream>
+#include <vector>
 
 #include "igl/path/aio_path.hh"
 #include "simplessd/sim/trace.hh"
@@ -75,10 +76,14 @@ void runAIOPathTests() {
   bool userCallbackFired = false;
   uint64_t userCallbackId = 0;
   uint64_t userCallbackTick = 0;
+  std::vector<uint64_t> callbackOrder;
+  std::vector<uint64_t> callbackTicks;
   bio.callback = [&](uint64_t id) {
     userCallbackFired = true;
     userCallbackId = id;
     userCallbackTick = engine.getCurrentTick();
+    callbackOrder.push_back(id);
+    callbackTicks.push_back(userCallbackTick);
   };
   bool userCallback2Fired = false;
   uint64_t userCallback2Id = 0;
@@ -87,6 +92,8 @@ void runAIOPathTests() {
     userCallback2Fired = true;
     userCallback2Id = id;
     userCallback2Tick = engine.getCurrentTick();
+    callbackOrder.push_back(id);
+    callbackTicks.push_back(userCallback2Tick);
   };
 
   path.submitIO(bio);
@@ -118,6 +125,12 @@ void runAIOPathTests() {
   while (engine.doNextEvent()) {
   }
 
+  assert(callbackOrder.size() == 2);
+  assert(callbackOrder[0] == bio2.id);
+  assert(callbackOrder[1] == bio.id);
+  assert(callbackTicks.size() == 2);
+  assert(callbackTicks[0] == expected2.visibleNs);
+  assert(callbackTicks[1] == expected.visibleNs);
   assert(userCallbackFired);
   assert(userCallbackId == bio.id);
   assert(userCallbackTick == expected.visibleNs);
