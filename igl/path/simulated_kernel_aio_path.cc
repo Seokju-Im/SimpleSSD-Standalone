@@ -20,6 +20,14 @@ void SimulatedKernelAioPath::submit(Context &ctx, uint64_t requestId,
 
 size_t SimulatedKernelAioPath::submitBatch(
     Context &ctx, const std::vector<Submission> &submissions) {
+  const LowerSubmitter noopLower = [](const LowerSubmission &) {};
+  return submitBatch(ctx, submissions, noopLower);
+}
+
+size_t SimulatedKernelAioPath::submitBatch(
+    Context &ctx,
+    const std::vector<Submission> &submissions,
+    const LowerSubmitter &lowerSubmit) {
   if (submissions.empty()) {
     return 0;
   }
@@ -42,11 +50,23 @@ size_t SimulatedKernelAioPath::submitBatch(
 
   const size_t submitCount =
       submissions.size() < availableSlots ? submissions.size() : availableSlots;
-  for (size_t idx = 0; idx < submitCount; ++idx) {
-    const auto &submission = submissions[idx];
-    Completion completion{submission.requestId, submission.submitTick, 0};
-    auto inserted = ctx.outstanding.emplace(submission.requestId, completion);
-    assert(inserted.second);
+  std::vector<uint64_t> insertedRequestIds;
+  insertedRequestIds.reserve(submitCount);
+
+  try {
+    for (size_t idx = 0; idx < submitCount; ++idx) {
+      const auto &submission = submissions[idx];
+      Completion completion{submission.requestId, submission.submitTick, 0};
+      auto inserted = ctx.outstanding.emplace(submission.requestId, completion);
+      assert(inserted.second);
+      insertedRequestIds.push_back(submission.requestId);
+      lowerSubmit(LowerSubmission{submission.requestId, submission.submitTick});
+    }
+  } catch (...) {
+    for (uint64_t requestId : insertedRequestIds) {
+      ctx.outstanding.erase(requestId);
+    }
+    throw;
   }
 
   return submitCount;

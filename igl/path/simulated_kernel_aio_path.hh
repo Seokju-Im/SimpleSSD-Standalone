@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <deque>
 #include <unordered_map>
 #include <vector>
@@ -14,6 +15,13 @@ class SimulatedKernelAioPath {
     uint64_t requestId;
     uint64_t submitTick;
   };
+
+  struct LowerSubmission {
+    uint64_t requestId;
+    uint64_t submitTick;
+  };
+
+  using LowerSubmitter = std::function<void(const LowerSubmission &)>;
 
   struct Completion {
     uint64_t requestId;
@@ -45,6 +53,9 @@ class SimulatedKernelAioPath {
 
   void submit(Context &ctx, uint64_t requestId, uint64_t submitTick);
   size_t submitBatch(Context &ctx, const std::vector<Submission> &submissions);
+  size_t submitBatch(Context &ctx,
+                     const std::vector<Submission> &submissions,
+                     const LowerSubmitter &lowerSubmit);
   void complete(Context &ctx, uint64_t requestId, uint64_t completeTick);
   GetEventsResult getEventsWithTimeout(Context &ctx,
                                        size_t minNr,

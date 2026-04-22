@@ -1,4 +1,5 @@
 #include <cassert>
+#include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
@@ -23,6 +24,17 @@ void assertDuplicateSubmitFails() {
   pid_t waited = waitpid(pid, &status, 0);
   assert(waited == pid);
   assert(WIFSIGNALED(status));
+}
+
+template <typename Fn>
+void expectRuntimeError(Fn &&fn) {
+  bool threw = false;
+  try {
+    fn();
+  } catch (const std::runtime_error &) {
+    threw = true;
+  }
+  assert(threw);
 }
 
 }  // namespace
@@ -81,6 +93,57 @@ void runSimulatedKernelAioPathTests() {
   assert(rest[0].submitTick == 310);
   assert(rest[0].completeTick == 420);
   assert(ctx.completedCount() == 0);
+
+  std::vector<uint64_t> lowered;
+  size_t lowerSubmitted = path.submitBatch(
+      ctx, {{31, 500}, {32, 510}},
+      [&](const SimulatedKernelAioPath::LowerSubmission &sub) {
+        lowered.push_back(sub.requestId);
+        assert(sub.submitTick == (sub.requestId == 31 ? 500 : 510));
+      });
+  assert(lowerSubmitted == 2);
+  assert(lowered.size() == 2);
+  assert(lowered[0] == 31);
+  assert(lowered[1] == 32);
+  assert(ctx.outstandingCount() == 2);
+
+  path.complete(ctx, 31, 600);
+  path.complete(ctx, 32, 610);
+  auto loweredEvents = path.getEvents(ctx, 1, 2);
+  assert(loweredEvents.size() == 2);
+  assert(loweredEvents[0].requestId == 31);
+  assert(loweredEvents[0].submitTick == 500);
+  assert(loweredEvents[0].completeTick == 600);
+  assert(loweredEvents[1].requestId == 32);
+  assert(loweredEvents[1].submitTick == 510);
+  assert(loweredEvents[1].completeTick == 610);
+  assert(ctx.completedCount() == 0);
+
+  SimulatedKernelAioPath::Context rollbackCtx(8);
+  std::vector<uint64_t> rollbackLowered;
+  expectRuntimeError([&] {
+    (void)path.submitBatch(
+        rollbackCtx, {{41, 700}, {42, 710}},
+        [&](const SimulatedKernelAioPath::LowerSubmission &sub) {
+          rollbackLowered.push_back(sub.requestId);
+          if (sub.requestId == 42) {
+            throw std::runtime_error("lower submit failed");
+          }
+        });
+  });
+  assert(rollbackLowered.size() == 2);
+  assert(rollbackCtx.outstandingCount() == 0);
+  assert(rollbackCtx.completedCount() == 0);
+
+  size_t legacySubmitted = path.submitBatch(ctx, {{51, 800}});
+  assert(legacySubmitted == 1);
+  assert(ctx.outstandingCount() == 1);
+  path.complete(ctx, 51, 900);
+  auto legacyDone = path.getEvents(ctx, 1, 1);
+  assert(legacyDone.size() == 1);
+  assert(legacyDone[0].requestId == 51);
+  assert(legacyDone[0].submitTick == 800);
+  assert(legacyDone[0].completeTick == 900);
 
   assertDuplicateSubmitFails();
 }
