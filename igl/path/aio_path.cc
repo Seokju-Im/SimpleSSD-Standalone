@@ -1,15 +1,22 @@
 #include "igl/path/aio_path.hh"
 
 #include <cassert>
+#include <memory>
+
 namespace IGL {
 
 AIOPath::AIOPath(Engine &e, BlockIOTarget &t, const CPUStagedParams &p)
     : engine(e),
       target(t),
       libaio(p),
-      context(libaio.ioSetup(1024)) {}
+      context(libaio.ioSetup(p.aioQD)),
+      callbackGate(std::make_shared<CallbackGate>()) {}
 
 AIOPath::~AIOPath() {
+  if (callbackGate) {
+    callbackGate->alive.store(false, std::memory_order_release);
+  }
+
   for (auto &entry : outstanding) {
     if (entry.visibleEvent != 0) {
       engine.deallocateEvent(entry.visibleEvent);
@@ -25,20 +32,41 @@ void AIOPath::submitIO(BIL::BIO &bio) {
 
   entry.wrapped = bio;
   entry.originalCallback = bio.callback;
-  entry.wrapped.callback = [this](uint64_t id) { handleCompletion(id); };
   const uint64_t requestId = bio.id;
-  entry.visibleEvent = engine.allocateEvent(
-      [this, requestId](uint64_t) { handleVisible(requestId); });
   auto inserted = byRequestId.emplace(bio.id, entryIter);
   assert(inserted.second);
+
+  const auto gate = callbackGate;
+  entry.wrapped.callback = [this, gate](uint64_t id) {
+    if (!gate || !gate->alive.load(std::memory_order_acquire)) {
+      return;
+    }
+    handleCompletion(id);
+  };
+  entry.visibleEvent = engine.allocateEvent([this, gate, requestId](uint64_t) {
+    if (!gate || !gate->alive.load(std::memory_order_acquire)) {
+      return;
+    }
+    handleVisible(requestId);
+  });
 
   const auto lowerSubmit = [this, entryIter](
                                const SimulatedKernelAioPath::LowerSubmission &) {
     target.submitIO(entryIter->wrapped);
   };
 
-  libaio.submitRead(context, entry.wrapped.id, entry.wrapped.length,
-                    engine.getCurrentTick(), lowerSubmit);
+  try {
+    libaio.submitRead(context, entry.wrapped.id, entry.wrapped.length,
+                      engine.getCurrentTick(), lowerSubmit);
+  } catch (...) {
+    if (entry.visibleEvent != 0) {
+      engine.deallocateEvent(entry.visibleEvent);
+      entry.visibleEvent = 0;
+    }
+    byRequestId.erase(inserted.first);
+    outstanding.erase(entryIter);
+    throw;
+  }
 }
 
 void AIOPath::printStats(std::ostream &out) {

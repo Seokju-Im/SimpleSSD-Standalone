@@ -1,7 +1,9 @@
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <list>
+#include <memory>
 #include <unordered_map>
 
 #include "igl/path/block_io_target.hh"
@@ -14,6 +16,10 @@ namespace IGL {
 
 class AIOPath : public SoftwarePathInterface {
  private:
+  struct CallbackGate {
+    std::atomic<bool> alive{true};
+  };
+
   struct OutstandingIO {
     BIL::BIO wrapped;
     std::function<void(uint64_t)> originalCallback;
@@ -29,6 +35,7 @@ class AIOPath : public SoftwarePathInterface {
   // only owns completion-to-visible bookkeeping.
   SimulatedLibaio libaio;
   SimulatedLibaio::ContextHandle context;
+  std::shared_ptr<CallbackGate> callbackGate;
   std::list<OutstandingIO> outstanding;
   std::unordered_map<uint64_t, std::list<OutstandingIO>::iterator> byRequestId;
 

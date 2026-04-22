@@ -1,8 +1,12 @@
 #include <cassert>
 #include <cstdarg>
 #include <cstdint>
+#include <functional>
 #include <exception>
+#include <stdexcept>
 #include <sstream>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <vector>
 
 #include "igl/path/aio_path.hh"
@@ -31,11 +35,15 @@ namespace {
 class FakeTarget : public IGL::BlockIOTarget {
  public:
   std::vector<BIL::BIO *> submittedBIOs;
+  std::vector<std::function<void(uint64_t)>> submittedCallbacks;
+  std::vector<BIL::BIO> submittedCopies;
   uint32_t submitCount = 0;
   uint32_t printStatsCount = 0;
 
   void submitIO(BIL::BIO &bio) override {
     submittedBIOs.push_back(&bio);
+    submittedCallbacks.push_back(bio.callback);
+    submittedCopies.push_back(bio);
     submitCount++;
   }
 
@@ -46,6 +54,148 @@ class FakeTarget : public IGL::BlockIOTarget {
 };
 
 }  // namespace
+
+template <typename Fn>
+void expectChildExitZero(Fn &&fn) {
+  pid_t pid = fork();
+  assert(pid >= 0);
+
+  if (pid == 0) {
+    fn();
+    _exit(0);
+  }
+
+  int status = 0;
+  pid_t waited = waitpid(pid, &status, 0);
+  assert(waited == pid);
+  assert(WIFEXITED(status));
+  assert(WEXITSTATUS(status) == 0);
+}
+
+void assertQueueDepthAndCleanupSafety() {
+  expectChildExitZero([] {
+    Engine engine;
+    FakeTarget target;
+
+    IGL::CPUStagedParams params;
+    params.aioBlockSize = 256;
+    params.aioQD = 1;
+    params.stagingCapacityBytes = 512;
+    params.stagingServiceBWBytesPerNs = 10.0;
+    params.copyBWBytesPerNs = 1.0;
+    params.gapFixedNs = 10;
+
+    IGL::AIOPath path(engine, target, params);
+
+    BIL::BIO bio1;
+    bio1.id = 17;
+    bio1.type = BIL::BIO_READ;
+    bio1.offset = 4096;
+    bio1.length = 256;
+
+    BIL::BIO bio2;
+    bio2.id = 18;
+    bio2.type = BIL::BIO_READ;
+    bio2.offset = 8192;
+    bio2.length = 256;
+
+    bool bio1CallbackFired = false;
+    uint64_t bio1CallbackId = 0;
+    bio1.callback = [&](uint64_t id) {
+      bio1CallbackFired = true;
+      bio1CallbackId = id;
+    };
+
+    bool bio2CallbackFired = false;
+    uint64_t bio2CallbackId = 0;
+    bio2.callback = [&](uint64_t id) {
+      bio2CallbackFired = true;
+      bio2CallbackId = id;
+    };
+
+    path.submitIO(bio1);
+    assert(target.submitCount == 1);
+    assert(target.submittedCopies.size() == 1);
+
+    bool secondThrew = false;
+    try {
+      path.submitIO(bio2);
+    } catch (const std::runtime_error &) {
+      secondThrew = true;
+    }
+    assert(secondThrew);
+    assert(target.submitCount == 1);
+    assert(target.submittedCopies.size() == 1);
+
+    target.submittedCopies[0].callback(target.submittedCopies[0].id);
+    while (engine.doNextEvent()) {
+    }
+
+    assert(bio1CallbackFired);
+    assert(bio1CallbackId == bio1.id);
+    assert(!bio2CallbackFired);
+    assert(target.submitCount == 1);
+
+    BIL::BIO bio3 = bio2;
+    bio3.callback = [&](uint64_t id) {
+      bio2CallbackFired = true;
+      bio2CallbackId = id;
+    };
+
+    path.submitIO(bio3);
+    assert(target.submitCount == 2);
+    assert(target.submittedCopies.size() == 2);
+
+    target.submittedCopies[1].callback(target.submittedCopies[1].id);
+    while (engine.doNextEvent()) {
+    }
+
+    assert(bio2CallbackFired);
+    assert(bio2CallbackId == bio2.id);
+  });
+}
+
+void assertLateLowerCallbackIgnoredAfterDestroy() {
+  expectChildExitZero([] {
+    Engine engine;
+    FakeTarget target;
+
+    IGL::CPUStagedParams params;
+    params.aioBlockSize = 256;
+    params.aioQD = 2;
+    params.stagingCapacityBytes = 512;
+    params.stagingServiceBWBytesPerNs = 10.0;
+    params.copyBWBytesPerNs = 1.0;
+    params.gapFixedNs = 10;
+
+    std::function<void(uint64_t)> lowerCallback;
+    uint64_t lowerRequestId = 0;
+    bool userCallbackFired = false;
+
+    {
+      IGL::AIOPath path(engine, target, params);
+
+      BIL::BIO bio;
+      bio.id = 27;
+      bio.type = BIL::BIO_READ;
+      bio.offset = 12288;
+      bio.length = 700;
+      bio.callback = [&](uint64_t) { userCallbackFired = true; };
+
+      path.submitIO(bio);
+      assert(target.submitCount == 1);
+      assert(target.submittedCallbacks.size() == 1);
+      assert(target.submittedCopies.size() == 1);
+
+      lowerCallback = target.submittedCallbacks[0];
+      lowerRequestId = target.submittedCopies[0].id;
+    }
+
+    lowerCallback(lowerRequestId);
+    assert(!userCallbackFired);
+    assert(!engine.doNextEvent());
+  });
+}
 
 void runAIOPathTests() {
   Engine engine;
@@ -99,6 +249,8 @@ void runAIOPathTests() {
   path.submitIO(bio);
   assert(target.submitCount == 1);
   assert(target.submittedBIOs.size() == 1);
+  assert(target.submittedCallbacks.size() == 1);
+  assert(target.submittedCopies.size() == 1);
   assert(target.submittedBIOs[0] != &bio);
   assert(target.submittedBIOs[0]->id == bio.id);
   assert(target.submittedBIOs[0]->offset == bio.offset);
@@ -108,6 +260,8 @@ void runAIOPathTests() {
 
   assert(target.submitCount == 2);
   assert(target.submittedBIOs.size() == 2);
+  assert(target.submittedCallbacks.size() == 2);
+  assert(target.submittedCopies.size() == 2);
   assert(target.submittedBIOs[1] != &bio2);
   assert(target.submittedBIOs[1]->id == bio2.id);
   assert(target.submittedBIOs[1]->offset == bio2.offset);
@@ -146,4 +300,7 @@ void runAIOPathTests() {
   path.printStats(out);
   assert(target.printStatsCount == 1);
   assert(out.str().find("fake-target-stats") != std::string::npos);
+
+  assertQueueDepthAndCleanupSafety();
+  assertLateLowerCallbackIgnoredAfterDestroy();
 }
