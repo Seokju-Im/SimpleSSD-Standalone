@@ -36,6 +36,44 @@ void runSimulatedLibaioTests() {
   assert(libaio.activeContextCount() == 0);
 
   auto ioCtx = libaio.ioSetup(8);
+  std::vector<uint64_t> loweredIds;
+  libaio.submitRead(
+      ioCtx, 101, 700, 1000,
+      [&](const IGL::SimulatedKernelAioPath::LowerSubmission &submission) {
+        loweredIds.push_back(submission.requestId);
+      });
+  assert(loweredIds.size() == 1);
+  assert(loweredIds[0] == 101);
+  libaio.notifyLowerCompletion(ioCtx, 101, 1300);
+  auto loweredDone = libaio.wait(ioCtx);
+  assert(loweredDone.ready);
+  assert(loweredDone.requestId == 101);
+  assert(loweredDone.visibleTick > 1300);
+  assert(libaio.completedCount(ioCtx) == 0);
+
+  std::vector<SimulatedLibaio::ReadSubmission> lowerBatch;
+  lowerBatch.push_back(SimulatedLibaio::ReadSubmission{102, 64, 1400});
+  lowerBatch.push_back(SimulatedLibaio::ReadSubmission{103, 96, 1410});
+  std::vector<uint64_t> loweredBatchIds;
+  size_t loweredSubmitted = libaio.submitReads(
+      ioCtx, lowerBatch,
+      [&](const IGL::SimulatedKernelAioPath::LowerSubmission &submission) {
+        loweredBatchIds.push_back(submission.requestId);
+      });
+  assert(loweredSubmitted == 2);
+  assert(loweredBatchIds.size() == 2);
+  assert(loweredBatchIds[0] == 102);
+  assert(loweredBatchIds[1] == 103);
+  libaio.notifyLowerCompletion(ioCtx, 102, 1500);
+  libaio.notifyLowerCompletion(ioCtx, 103, 1510);
+  auto loweredFirst = libaio.wait(ioCtx);
+  auto loweredSecond = libaio.wait(ioCtx);
+  assert(loweredFirst.ready);
+  assert(loweredSecond.ready);
+  assert(loweredFirst.requestId == 102);
+  assert(loweredSecond.requestId == 103);
+  assert(loweredSecond.visibleTick > 1510);
+
   libaio.submitRead(ioCtx, 7, 700, 1000);
   assert(libaio.outstandingCount(ioCtx) == 1);
   assert(libaio.completedCount(ioCtx) == 0);

@@ -39,14 +39,35 @@ void SimulatedLibaio::submitRead(const ContextHandle &context,
                                  uint64_t requestId,
                                  uint64_t size,
                                  uint64_t submitTick) {
+  const SimulatedKernelAioPath::LowerSubmitter noopLower =
+      [](const SimulatedKernelAioPath::LowerSubmission &) {};
+  submitRead(context, requestId, size, submitTick, noopLower);
+}
+
+void SimulatedLibaio::submitRead(
+    const ContextHandle &context,
+    uint64_t requestId,
+    uint64_t size,
+    uint64_t submitTick,
+    const SimulatedKernelAioPath::LowerSubmitter &lowerSubmit) {
   const size_t submitted =
-      submitReads(context, {ReadSubmission{requestId, size, submitTick}});
+      submitReads(context, {ReadSubmission{requestId, size, submitTick}},
+                  lowerSubmit);
   assert(submitted == 1);
 }
 
 size_t SimulatedLibaio::submitReads(
     const ContextHandle &context,
     const std::vector<ReadSubmission> &submissions) {
+  const SimulatedKernelAioPath::LowerSubmitter noopLower =
+      [](const SimulatedKernelAioPath::LowerSubmission &) {};
+  return submitReads(context, submissions, noopLower);
+}
+
+size_t SimulatedLibaio::submitReads(
+    const ContextHandle &context,
+    const std::vector<ReadSubmission> &submissions,
+    const SimulatedKernelAioPath::LowerSubmitter &lowerSubmit) {
   if (!context.valid()) {
     throw std::invalid_argument("invalid io_context_t");
   }
@@ -66,11 +87,12 @@ size_t SimulatedLibaio::submitReads(
       throw std::invalid_argument("duplicate requestId in batch submit");
     }
     kernelSubmissions.push_back(
-        SimulatedKernelAioPath::Submission{submission.requestId,
+      SimulatedKernelAioPath::Submission{submission.requestId,
                                            submission.submitTick});
   }
 
-  const size_t submitted = kernelPath.submitBatch(state.kernelCtx, kernelSubmissions);
+  const size_t submitted =
+      kernelPath.submitBatch(state.kernelCtx, kernelSubmissions, lowerSubmit);
   for (size_t idx = 0; idx < submitted; ++idx) {
     const auto &submission = submissions[idx];
     auto inserted = state.requests.emplace(

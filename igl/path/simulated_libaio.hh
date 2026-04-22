@@ -65,8 +65,16 @@ class SimulatedLibaio {
                   uint64_t requestId,
                   uint64_t size,
                   uint64_t submitTick);
+  void submitRead(const ContextHandle &context,
+                  uint64_t requestId,
+                  uint64_t size,
+                  uint64_t submitTick,
+                  const SimulatedKernelAioPath::LowerSubmitter &lowerSubmit);
   size_t submitReads(const ContextHandle &context,
                      const std::vector<ReadSubmission> &submissions);
+  size_t submitReads(const ContextHandle &context,
+                     const std::vector<ReadSubmission> &submissions,
+                     const SimulatedKernelAioPath::LowerSubmitter &lowerSubmit);
   void notifyLowerCompletion(const ContextHandle &context,
                              uint64_t requestId,
                              uint64_t completeTick);
