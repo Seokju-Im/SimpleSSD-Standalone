@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <vector>
 
@@ -51,6 +52,7 @@ void cleanupSignal(int);
 void statistics(uint64_t);
 void threadFunc(int);
 void cleanupResources(uint64_t);
+void resetRunState();
 
 void joinPath(std::string &lhs, std::string &rhs) {
   if (rhs.front() == '/') {
@@ -262,6 +264,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
 
 int cleanupAndReturn(int rc) {
   cleanupResources(engine.getCurrentTick());
+  resetRunState();
   return rc;
 }
 
@@ -328,6 +331,29 @@ void cleanupResources(uint64_t tick) {
   if (debugLogOut.is_open()) {
     debugLogOut.close();
   }
+}
+
+void resetRunState() {
+  simConfig = ConfigReader();
+  statList.clear();
+  statEvent = 0;
+  pInterface = nullptr;
+  pBIOEntry = nullptr;
+  pBlockTarget = nullptr;
+  pSoftwarePath = nullptr;
+  pIOGen = nullptr;
+  pLog = nullptr;
+  pDebugLog = nullptr;
+  pLatencyFile = nullptr;
+  pThread = nullptr;
+  cleanupCompleted = false;
+
+  logOut.clear();
+  debugLogOut.clear();
+  latencyFile.clear();
+
+  engine.~Engine();
+  new (&engine) Engine();
 }
 
 void statistics(uint64_t tick) {
