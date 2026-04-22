@@ -45,6 +45,7 @@ std::ofstream logOut;
 std::ofstream debugLogOut;
 std::ofstream latencyFile;
 bool cleanupCompleted = false;
+bool skipFinalCpuPowerStats = false;
 
 // Declaration
 int cleanupAndReturn(int);
@@ -70,6 +71,7 @@ void joinPath(std::string &lhs, std::string &rhs) {
 
 int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
   cleanupCompleted = false;
+  skipFinalCpuPowerStats = options.skip_final_cpu_power_stats;
 
   // Check argument
   if (options.sim_config_path.empty() || options.simplessd_config_path.empty() ||
@@ -311,7 +313,12 @@ void cleanupResources(uint64_t tick) {
   pSoftwarePath = nullptr;
   delete pBlockTarget;
   pBlockTarget = nullptr;
-  releaseSimpleSSDEngine();
+  if (skipFinalCpuPowerStats) {
+    SimpleSSD::deInitCPU();
+  }
+  else {
+    releaseSimpleSSDEngine();
+  }
   delete pInterface;
   pInterface = nullptr;
 
@@ -350,6 +357,7 @@ void resetRunState() {
   pLatencyFile = nullptr;
   pThread = nullptr;
   cleanupCompleted = false;
+  skipFinalCpuPowerStats = false;
 
   logOut.clear();
   debugLogOut.clear();

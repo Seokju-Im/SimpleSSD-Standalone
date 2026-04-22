@@ -9,6 +9,7 @@ struct StandaloneRunOptions {
   std::string simplessd_config_path;
   std::string output_dir;
   IGL::PathVisibilitySink visibility_sink;
+  bool skip_final_cpu_power_stats = false;
 };
 
 int RunStandaloneWithOptions(const StandaloneRunOptions &options);

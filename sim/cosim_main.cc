@@ -1,4 +1,3 @@
-#include <cstddef>
 #include <iostream>
 #include <memory>
 
@@ -52,20 +51,6 @@ IGL::PathVisibilitySink MakeDataIngressSink(AccelSimDataPort *data_port) {
 
 }  // namespace
 
-accel_sim_framework::accel_sim_framework(std::string config_file,
-                                         std::string trace_file) {
-  (void)config_file;
-  (void)trace_file;
-}
-
-void accel_sim_framework::inject_memcpy_to_gpu(size_t dst_start_addr,
-                                               size_t count) {
-  (void)dst_start_addr;
-  (void)count;
-}
-
-trace_config::trace_config() {}
-
 int main(int argc, char *argv[]) {
   if (argc != 6) {
     std::cerr << " Invalid number of argument!" << std::endl;
@@ -83,6 +68,7 @@ int main(int argc, char *argv[]) {
   options.simplessd_config_path = argv[2];
   options.output_dir = argv[5];
   options.visibility_sink = MakeDataIngressSink(data_port.get());
+  options.skip_final_cpu_power_stats = true;
 
   return RunStandaloneWithOptions(options);
 }
