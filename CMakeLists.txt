@@ -134,6 +134,9 @@ set(SRC_SIM
   sim/software_path_factory.cc
   sim/signal.cc
 )
+set(BRIDGE_SOURCE_DIR
+  "${PROJECT_SOURCE_DIR}/../.worktrees/nvmevirt-accelsim-bridge"
+)
 set(SRC_UTIL
   util/convert.cc
   util/print.cc
@@ -164,6 +167,49 @@ add_executable(simplessd-standalone
   ${SRC_UTIL}
 )
 target_link_libraries(simplessd-standalone simplessd)
+
+add_executable(cosim_main
+  ${SRC_BIL}
+  ${SRC_IGL_PATH}
+  ${SRC_IGL_REQUEST}
+  ${SRC_IGL_TRACE}
+  ${SRC_LIB_DRAMPOWER}
+  ${SRC_SIL_NONE}
+  ${SRC_SIL_NVME}
+  sim/cfg_reader.cc
+  sim/cosim_main.cc
+  sim/engine.cc
+  sim/global_config.cc
+  sim/signal.cc
+  sim/software_path_factory.cc
+  sim/standalone_runner.cc
+  ${SRC_UTIL}
+  "${BRIDGE_SOURCE_DIR}/integration/accel_sim_data_port_real.cc"
+)
+target_include_directories(cosim_main PRIVATE
+  "${PROJECT_SOURCE_DIR}/.."
+  "${BRIDGE_SOURCE_DIR}"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/ISA_Def"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/trace-driven"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/trace-parser"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/libcuda"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/gpgpu-sim"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/cuda-sim"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2/allocators"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2/arbiters"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2/networks"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2/power"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/gpgpu-sim/src/intersim2/routers"
+  "/usr/local/cuda/include"
+  "/usr/local/cuda/targets/x86_64-linux/include"
+)
+target_compile_features(cosim_main PRIVATE cxx_std_17)
+target_compile_options(cosim_main PRIVATE -Wno-error)
+target_link_libraries(cosim_main simplessd)
 
 add_executable(software_path_tests
   tests/software_path/test_main.cc
