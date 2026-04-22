@@ -47,6 +47,11 @@ std::ofstream latencyFile;
 bool cleanupCompleted = false;
 bool skipFinalCpuPowerStats = false;
 
+bool ShouldSkipFinalCpuPowerStats() {
+  const char *value = std::getenv("SIMPLESSD_COSIM_SKIP_FINAL_CPU_POWER_STATS");
+  return value != nullptr && value[0] != '\0' && value[0] != '0';
+}
+
 // Declaration
 int cleanupAndReturn(int);
 void cleanupSignal(int);
@@ -71,7 +76,7 @@ void joinPath(std::string &lhs, std::string &rhs) {
 
 int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
   cleanupCompleted = false;
-  skipFinalCpuPowerStats = options.skip_final_cpu_power_stats;
+  skipFinalCpuPowerStats = ShouldSkipFinalCpuPowerStats();
 
   // Check argument
   if (options.sim_config_path.empty() || options.simplessd_config_path.empty() ||

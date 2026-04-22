@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include <iostream>
 #include <memory>
 
@@ -6,6 +7,9 @@
 #include "sim/standalone_runner.hh"
 
 namespace {
+
+const char kSkipFinalCpuPowerStatsEnv[] =
+    "SIMPLESSD_COSIM_SKIP_FINAL_CPU_POWER_STATS";
 
 const char *PathClassName(GdsPathClass path_class) {
   switch (path_class) {
@@ -61,6 +65,8 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
+  setenv(kSkipFinalCpuPowerStatsEnv, "1", 1);
+
   auto data_port = MakeRealAccelSimDataPort(argv[3], argv[4]);
 
   StandaloneRunOptions options;
@@ -68,7 +74,8 @@ int main(int argc, char *argv[]) {
   options.simplessd_config_path = argv[2];
   options.output_dir = argv[5];
   options.visibility_sink = MakeDataIngressSink(data_port.get());
-  options.skip_final_cpu_power_stats = true;
 
-  return RunStandaloneWithOptions(options);
+  int rc = RunStandaloneWithOptions(options);
+  unsetenv(kSkipFinalCpuPowerStatsEnv);
+  return rc;
 }
