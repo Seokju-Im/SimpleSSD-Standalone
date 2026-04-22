@@ -64,8 +64,6 @@ void joinPath(std::string &lhs, std::string &rhs) {
 }
 
 int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
-  std::cout << "SimpleSSD Standalone v2.0" << std::endl;
-
   // Check argument
   if (options.sim_config_path.empty() || options.simplessd_config_path.empty() ||
       options.output_dir.empty()) {

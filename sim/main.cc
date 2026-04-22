@@ -21,6 +21,8 @@
 #include "sim/standalone_runner.hh"
 
 int main(int argc, char *argv[]) {
+  std::cout << "SimpleSSD Standalone v2.0" << std::endl;
+
   // Check argument
   if (argc != 4) {
     std::cerr << " Invalid number of argument!" << std::endl;
