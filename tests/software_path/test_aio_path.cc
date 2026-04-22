@@ -97,14 +97,17 @@ void runAIOPathTests() {
   };
 
   path.submitIO(bio);
-  path.submitIO(bio2);
-
-  assert(target.submitCount == 2);
-  assert(target.submittedBIOs.size() == 2);
+  assert(target.submitCount == 1);
+  assert(target.submittedBIOs.size() == 1);
   assert(target.submittedBIOs[0] != &bio);
   assert(target.submittedBIOs[0]->id == bio.id);
   assert(target.submittedBIOs[0]->offset == bio.offset);
   assert(target.submittedBIOs[0]->length == bio.length);
+
+  path.submitIO(bio2);
+
+  assert(target.submitCount == 2);
+  assert(target.submittedBIOs.size() == 2);
   assert(target.submittedBIOs[1] != &bio2);
   assert(target.submittedBIOs[1]->id == bio2.id);
   assert(target.submittedBIOs[1]->offset == bio2.offset);
@@ -125,6 +128,7 @@ void runAIOPathTests() {
   while (engine.doNextEvent()) {
   }
 
+  assert(target.submitCount == 2);
   assert(callbackOrder.size() == 2);
   assert(callbackOrder[0] == bio2.id);
   assert(callbackOrder[1] == bio.id);
