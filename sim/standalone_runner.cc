@@ -43,11 +43,14 @@ std::vector<SimpleSSD::Stats> statList;
 std::ofstream logOut;
 std::ofstream debugLogOut;
 std::ofstream latencyFile;
+bool cleanupCompleted = false;
 
 // Declaration
-void cleanup(int);
+int cleanupAndReturn(int);
+void cleanupSignal(int);
 void statistics(uint64_t);
 void threadFunc(int);
+void cleanupResources(uint64_t);
 
 void joinPath(std::string &lhs, std::string &rhs) {
   if (rhs.front() == '/') {
@@ -64,6 +67,8 @@ void joinPath(std::string &lhs, std::string &rhs) {
 }
 
 int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
+  cleanupCompleted = false;
+
   // Check argument
   if (options.sim_config_path.empty() || options.simplessd_config_path.empty() ||
       options.output_dir.empty()) {
@@ -72,7 +77,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
   }
 
   // Install signal handler
-  installSignalHandler(cleanup);
+  installSignalHandler(cleanupSignal);
 
   // Read simulation config file
   if (!simConfig.init(options.sim_config_path.c_str())) {
@@ -107,7 +112,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
     if (!logOut.is_open()) {
       std::cerr << " Failed to open log file: " << full << std::endl;
 
-      return 3;
+      return cleanupAndReturn(3);
     }
 
     pLog = &logOut;
@@ -130,7 +135,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
     if (!debugLogOut.is_open()) {
       std::cerr << " Failed to open log file: " << full << std::endl;
 
-      return 3;
+      return cleanupAndReturn(3);
     }
 
     pDebugLog = &debugLogOut;
@@ -145,7 +150,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
     if (!latencyFile.is_open()) {
       std::cerr << " Failed to open log file: " << full << std::endl;
 
-      return 3;
+      return cleanupAndReturn(3);
     }
 
     pLatencyFile = &latencyFile;
@@ -169,7 +174,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
     default:
       std::cerr << " Undefined interface specified." << std::endl;
 
-      return 4;
+      return cleanupAndReturn(4);
   }
 
   // Create Block I/O Layer
@@ -207,9 +212,7 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
     default:
       std::cerr << " Undefined simulation mode specified." << std::endl;
 
-      cleanup(0);
-
-      return 5;
+      return cleanupAndReturn(5);
   }
 
   std::function<void()> beginCallback = []() {
@@ -254,46 +257,70 @@ int RunStandaloneWithOptions(const StandaloneRunOptions &options) {
   while (engine.doNextEvent())
     ;
 
-  cleanup(0);
-
-  return 0;
+  return cleanupAndReturn(0);
 }
 
-void cleanup(int) {
-  uint64_t tick;
+int cleanupAndReturn(int rc) {
+  cleanupResources(engine.getCurrentTick());
+  return rc;
+}
 
-  killLock.lock();
-
-  tick = engine.getCurrentTick();
-
-  if (tick == 0) {
+void cleanupSignal(int) {
+  if (engine.getCurrentTick() == 0) {
     // Exit program
     exit(0);
   }
 
-  // Print last statistics
-  statistics(tick);
+  cleanupResources(engine.getCurrentTick());
 
-  // Erase progress
-  printf("\33[2K                                                           \r");
+  // Exit program
+  exit(0);
+}
 
-  pIOGen->printStats(std::cout);
-  engine.printStats(std::cout);
+void cleanupResources(uint64_t tick) {
+  if (cleanupCompleted) {
+    return;
+  }
+
+  cleanupCompleted = true;
+
+  std::unique_lock<std::mutex> lock(killLock);
+
+  if (tick > 0) {
+    // Print last statistics
+    statistics(tick);
+
+    // Erase progress
+    printf("\33[2K                                                           \r");
+
+    if (pIOGen != nullptr) {
+      pIOGen->printStats(std::cout);
+    }
+    engine.printStats(std::cout);
+
+    std::cout << "End of simulation @ tick " << tick << std::endl;
+  }
 
   // Cleanup all here
   delete pIOGen;
+  pIOGen = nullptr;
   delete pSoftwarePath;
+  pSoftwarePath = nullptr;
   delete pBlockTarget;
+  pBlockTarget = nullptr;
   releaseSimpleSSDEngine();
   delete pInterface;
+  pInterface = nullptr;
 
   if (pThread) {
     pThread->join();
 
     delete pThread;
+    pThread = nullptr;
   }
 
   delete pBIOEntry;  // Used by progress thread
+  pBIOEntry = nullptr;
 
   if (logOut.is_open()) {
     logOut.close();
@@ -301,11 +328,6 @@ void cleanup(int) {
   if (debugLogOut.is_open()) {
     debugLogOut.close();
   }
-
-  std::cout << "End of simulation @ tick " << tick << std::endl;
-
-  // Exit program
-  exit(0);
 }
 
 void statistics(uint64_t tick) {
