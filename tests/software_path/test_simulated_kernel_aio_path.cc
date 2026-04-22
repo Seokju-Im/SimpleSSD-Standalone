@@ -1,4 +1,5 @@
 #include <cassert>
+#include <signal.h>
 #include <stdexcept>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -24,6 +25,27 @@ void assertDuplicateSubmitFails() {
   pid_t waited = waitpid(pid, &status, 0);
   assert(waited == pid);
   assert(WIFSIGNALED(status));
+  assert(WTERMSIG(status) == SIGABRT);
+}
+
+void assertCapacitySubmitAborts() {
+  pid_t pid = fork();
+  assert(pid >= 0);
+
+  if (pid == 0) {
+    IGL::SimulatedKernelAioPath::Context ctx(1);
+    IGL::SimulatedKernelAioPath path;
+    path.submitBatch(ctx, {{61, 100}});
+    path.complete(ctx, 61, 200);
+    path.submit(ctx, 62, 300);
+    _exit(0);
+  }
+
+  int status = 0;
+  pid_t waited = waitpid(pid, &status, 0);
+  assert(waited == pid);
+  assert(WIFSIGNALED(status));
+  assert(WTERMSIG(status) == SIGABRT);
 }
 
 template <typename Fn>
@@ -145,5 +167,16 @@ void runSimulatedKernelAioPathTests() {
   assert(legacyDone[0].submitTick == 800);
   assert(legacyDone[0].completeTick == 900);
 
+  SimulatedKernelAioPath::Context batchCapacityCtx(1);
+  SimulatedKernelAioPath batchCapacityPath;
+  size_t batchCapacitySubmitted =
+      batchCapacityPath.submitBatch(batchCapacityCtx, {{71, 100}});
+  assert(batchCapacitySubmitted == 1);
+  batchCapacityPath.complete(batchCapacityCtx, 71, 200);
+  expectRuntimeError([&] {
+    (void)batchCapacityPath.submitBatch(batchCapacityCtx, {{72, 300}});
+  });
+
   assertDuplicateSubmitFails();
+  assertCapacitySubmitAborts();
 }

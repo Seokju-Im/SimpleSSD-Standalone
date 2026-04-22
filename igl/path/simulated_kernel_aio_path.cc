@@ -9,6 +9,10 @@ namespace IGL {
 
 void SimulatedKernelAioPath::submit(Context &ctx, uint64_t requestId,
                                     uint64_t submitTick) {
+  if (occupiedCount(ctx) >= ctx.maxEventsValue) {
+    std::abort();
+  }
+
   Completion completion{requestId, submitTick, 0};
   std::pair<std::unordered_map<uint64_t, Completion>::iterator, bool> inserted =
       ctx.outstanding.emplace(requestId, completion);
@@ -40,10 +44,9 @@ size_t SimulatedKernelAioPath::submitBatch(
     }
   }
 
+  const size_t usedSlots = occupiedCount(ctx);
   const size_t availableSlots =
-      ctx.maxEventsValue > ctx.outstanding.size()
-          ? ctx.maxEventsValue - ctx.outstanding.size()
-          : 0;
+      ctx.maxEventsValue > usedSlots ? ctx.maxEventsValue - usedSlots : 0;
   if (availableSlots == 0) {
     throw std::runtime_error("insufficient resources for batch submit");
   }
@@ -70,6 +73,10 @@ size_t SimulatedKernelAioPath::submitBatch(
   }
 
   return submitCount;
+}
+
+size_t SimulatedKernelAioPath::occupiedCount(const Context &ctx) const {
+  return ctx.outstanding.size() + ctx.completed.size();
 }
 
 void SimulatedKernelAioPath::complete(Context &ctx, uint64_t requestId,

@@ -63,6 +63,9 @@ class SimulatedKernelAioPath {
                                        bool timeoutExpired);
   std::vector<Completion> getEvents(Context &ctx, size_t minNr, size_t nr);
   void requeueFront(Context &ctx, const Completion &completion);
+
+ private:
+  size_t occupiedCount(const Context &ctx) const;
 };
 
 }  // namespace IGL
