@@ -331,6 +331,9 @@ void cleanupResources(uint64_t tick) {
   if (debugLogOut.is_open()) {
     debugLogOut.close();
   }
+  if (latencyFile.is_open()) {
+    latencyFile.close();
+  }
 }
 
 void resetRunState() {
