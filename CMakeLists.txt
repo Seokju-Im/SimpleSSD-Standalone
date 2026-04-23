@@ -184,7 +184,8 @@ add_executable(cosim_main
   sim/software_path_factory.cc
   sim/standalone_runner.cc
   ${SRC_UTIL}
-  "${BRIDGE_SOURCE_DIR}/integration/accel_sim_data_port_real.cc"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/accel-sim.cc"
+  "${PROJECT_SOURCE_DIR}/../cosim/integration/accel_sim_data_port_real.cc"
 )
 target_include_directories(cosim_main PRIVATE
   "${PROJECT_SOURCE_DIR}/.."
@@ -209,7 +210,28 @@ target_include_directories(cosim_main PRIVATE
 )
 target_compile_features(cosim_main PRIVATE cxx_std_17)
 target_compile_options(cosim_main PRIVATE -Wno-error)
+target_link_libraries(cosim_main
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/libcuda/libcuda.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/cuda-sim/libptxsim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/gpgpu-sim/libgpgpusim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/intersim2/libintersim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/accelwattch/libaccelwattch.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/libentrypoint.a"
+  m
+  z
+  GL
+  pthread
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/trace-driven/libtrace-driven.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/trace-parser/libtrace-parser.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/libcuda/libcuda.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/cuda-sim/libptxsim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/gpgpu-sim/libgpgpusim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/intersim2/libintersim.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/src/accelwattch/libaccelwattch.a"
+  "${PROJECT_SOURCE_DIR}/../accel-sim-framework/gpu-simulator/build/release/gpgpu-sim/libentrypoint.a"
+)
 target_link_libraries(cosim_main simplessd)
+target_link_options(cosim_main PRIVATE -Wl,--allow-multiple-definition)
 
 add_executable(software_path_tests
   tests/software_path/test_main.cc

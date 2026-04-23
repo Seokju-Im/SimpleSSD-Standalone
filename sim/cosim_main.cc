@@ -2,7 +2,7 @@
 #include <iostream>
 #include <memory>
 
-#include "integration/accel_sim_data_port.h"
+#include "cosim/integration/accel_sim_data_port.h"
 #include "accel-sim-framework/gpu-simulator/accel-sim.h"
 #include "sim/standalone_runner.hh"
 
@@ -11,30 +11,30 @@ namespace {
 const char kSkipFinalCpuPowerStatsEnv[] =
     "SIMPLESSD_COSIM_SKIP_FINAL_CPU_POWER_STATS";
 
-const char *PathClassName(GdsPathClass path_class) {
+const char *PathClassName(CouplingPathClass path_class) {
   switch (path_class) {
-    case GdsPathClass::DirectGds:
+    case CouplingPathClass::DirectGds:
       return "DirectGds";
-    case GdsPathClass::CpuStaged:
+    case CouplingPathClass::CpuStaged:
       return "CpuStaged";
-    case GdsPathClass::ReferenceBounce:
+    case CouplingPathClass::ReferenceBounce:
       return "ReferenceBounce";
-    case GdsPathClass::Unsupported:
+    case CouplingPathClass::Unsupported:
       return "Unsupported";
   }
 
   return "Unsupported";
 }
 
-GdsPathClass AdaptPathClass(IGL::PathClass path_class) {
+CouplingPathClass AdaptPathClass(IGL::PathClass path_class) {
   switch (path_class) {
     case IGL::PathClass::CpuStagedAio:
-      return GdsPathClass::CpuStaged;
+      return CouplingPathClass::CpuStaged;
     case IGL::PathClass::DirectGds:
-      return GdsPathClass::DirectGds;
+      return CouplingPathClass::DirectGds;
   }
 
-  return GdsPathClass::Unsupported;
+  return CouplingPathClass::Unsupported;
 }
 
 IGL::PathVisibilitySink MakeDataIngressSink(AccelSimDataPort *data_port) {
