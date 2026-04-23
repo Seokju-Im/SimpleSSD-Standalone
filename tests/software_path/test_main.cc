@@ -7,6 +7,7 @@ void runSimulatedLibaioTests();
 void runSimulatedNvfsTests();
 void runSimulatedCuFileTests();
 void runNVFSPathTests();
+void runSoftwarePathFactoryTests();
 
 int main() {
   runCPUSTagedModelTests();
@@ -18,5 +19,6 @@ int main() {
   runSimulatedNvfsTests();
   runSimulatedCuFileTests();
   runNVFSPathTests();
+  runSoftwarePathFactoryTests();
   return 0;
 }

@@ -6,7 +6,7 @@
 
 namespace IGL {
 
-NVFSPath::NVFSPath(Engine &e, BlockIOTarget &t)
+NVFSPath::NVFSPath(Engine &e, BlockIOTarget &t, PathVisibilitySink visibilitySink)
     : engine(e),
       target(t),
       nvfs(),
@@ -14,6 +14,7 @@ NVFSPath::NVFSPath(Engine &e, BlockIOTarget &t)
       cufile(nvfs, runtime),
       context(cufile.driverOpen()),
       fileHandle(cufile.handleRegister(context, 0)),
+      visibilitySink(std::move(visibilitySink)),
       callbackGate(std::make_shared<CallbackGate>()) {
   // The wrapper models a single synthetic file backed by the full registered
   // GPU address space so tests can focus on callback and visibility behavior.
@@ -93,6 +94,12 @@ void NVFSPath::handleCompletion(uint64_t id) {
 
   auto done = cufile.wait(context);
   assert(done.ready);
+
+  if (visibilitySink) {
+    visibilitySink(PathVisibilityResult{
+        done.requestId, PathClass::DirectGds, done.storageDoneTick,
+        done.gpuArrivedTick, done.visibleTick});
+  }
 
   auto iter = byRequestId.find(done.requestId);
   assert(iter != byRequestId.end());

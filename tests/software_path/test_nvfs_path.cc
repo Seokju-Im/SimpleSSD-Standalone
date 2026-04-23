@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "igl/path/nvfs_path.hh"
+#include "igl/path/path_visibility_result.hh"
 #include "simplessd/sim/trace.hh"
 
 namespace {
@@ -104,6 +105,35 @@ void runNVFSPathTests() {
     assert(callbackTicks.size() == 2);
     assert(callbackTicks[0] == 500);
     assert(callbackTicks[1] == 500);
+  }
+
+  {
+    FakeTarget visibilityTarget;
+    std::vector<IGL::PathVisibilityResult> results;
+
+    BIL::BIO visibilityBio;
+    visibilityBio.id = 77;
+    visibilityBio.type = BIL::BIO_READ;
+    visibilityBio.offset = 16384;
+    visibilityBio.length = 1024;
+    visibilityBio.callback = [&](uint64_t) {};
+
+    IGL::NVFSPath path(
+        engine, visibilityTarget,
+        [&](const IGL::PathVisibilityResult &result) { results.push_back(result); });
+
+    path.submitIO(visibilityBio);
+    assert(results.empty());
+
+    const uint64_t lowerDoneTick = engine.getCurrentTick();
+    visibilityTarget.submittedCallbacks[0](visibilityTarget.submittedCopies[0].id);
+
+    assert(results.size() == 1);
+    assert(results[0].requestId == visibilityBio.id);
+    assert(results[0].pathClass == IGL::PathClass::DirectGds);
+    assert(results[0].storageDoneTick == lowerDoneTick);
+    assert(results[0].gpuArrivedTick == lowerDoneTick);
+    assert(results[0].visibleTick == lowerDoneTick + 500);
   }
 
   {

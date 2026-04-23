@@ -33,6 +33,7 @@ typedef enum {
   GLOBAL_PROGRESS_PERIOD,
   GLOBAL_INTERFACE,
   GLOBAL_SCHEDULER,
+  GLOBAL_SOFTWARE_PATH,
   GLOBAL_SUBMISSION_LATENCY,
   GLOBAL_COMPLETION_LATENCY,
 } GLOBAL_CONFIG;
@@ -56,6 +57,12 @@ typedef enum {
   SCHEDULER_NUM,
 } SCHEDULER;
 
+typedef enum {
+  SOFTWARE_PATH_AIO,
+  SOFTWARE_PATH_NVFS,
+  SOFTWARE_PATH_NUM,
+} SOFTWARE_PATH;
+
 class Config : public SimpleSSD::BaseConfig {
  private:
   SIM_MODE mode;
@@ -66,6 +73,7 @@ class Config : public SimpleSSD::BaseConfig {
   uint64_t progressPeriod;
   INTERFACE interface;
   SCHEDULER scheduler;
+  SOFTWARE_PATH softwarePath;
   uint64_t submissionLatency;
   uint64_t completionLatency;
 

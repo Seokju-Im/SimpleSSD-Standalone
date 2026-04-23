@@ -8,6 +8,7 @@
 
 #include "igl/path/block_io_target.hh"
 #include "igl/path/direct_gds_runtime_path.hh"
+#include "igl/path/path_visibility_result.hh"
 #include "igl/path/simulated_cufile.hh"
 #include "igl/path/simulated_nvfs.hh"
 #include "igl/path/software_path_interface.hh"
@@ -37,6 +38,7 @@ class NVFSPath : public SoftwarePathInterface {
   SimulatedCuFile cufile;
   SimulatedNvfs::ContextHandle context;
   SimulatedCuFile::FileHandle fileHandle;
+  PathVisibilitySink visibilitySink;
   std::shared_ptr<CallbackGate> callbackGate;
   std::list<OutstandingIO> outstanding;
   std::unordered_map<uint64_t, std::list<OutstandingIO>::iterator> byRequestId;
@@ -45,7 +47,7 @@ class NVFSPath : public SoftwarePathInterface {
   void handleVisible(uint64_t);
 
  public:
-  explicit NVFSPath(Engine &, BlockIOTarget &);
+  explicit NVFSPath(Engine &, BlockIOTarget &, PathVisibilitySink visibilitySink = {});
   ~NVFSPath() override;
 
   void submitIO(BIL::BIO &) override;

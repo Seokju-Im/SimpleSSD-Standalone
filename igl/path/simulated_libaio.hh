@@ -13,6 +13,11 @@ namespace IGL {
 
 class SimulatedLibaio {
  public:
+  struct LowerSubmitObserver {
+    std::function<void(uint64_t)> onEnter;
+    std::function<void(uint64_t)> onExit;
+  };
+
   struct ReadSubmission {
     uint64_t requestId;
     uint64_t size;
@@ -20,12 +25,27 @@ class SimulatedLibaio {
   };
 
   struct WaitResult {
-    WaitResult() : ready(false), requestId(0), visibleTick(0) {}
-    WaitResult(bool ready, uint64_t requestId, uint64_t visibleTick)
-        : ready(ready), requestId(requestId), visibleTick(visibleTick) {}
+    WaitResult()
+        : ready(false),
+          requestId(0),
+          storageDoneTick(0),
+          gpuArrivedTick(0),
+          visibleTick(0) {}
+    WaitResult(bool ready,
+               uint64_t requestId,
+               uint64_t storageDoneTick,
+               uint64_t gpuArrivedTick,
+               uint64_t visibleTick)
+        : ready(ready),
+          requestId(requestId),
+          storageDoneTick(storageDoneTick),
+          gpuArrivedTick(gpuArrivedTick),
+          visibleTick(visibleTick) {}
 
     bool ready;
     uint64_t requestId;
+    uint64_t storageDoneTick;
+    uint64_t gpuArrivedTick;
     uint64_t visibleTick;
   };
 
@@ -56,7 +76,8 @@ class SimulatedLibaio {
     std::shared_ptr<State> state;
   };
 
-  explicit SimulatedLibaio(const CPUStagedParams &params);
+  explicit SimulatedLibaio(const CPUStagedParams &params,
+                           LowerSubmitObserver lowerSubmitObserver = {});
 
   ContextHandle ioSetup(uint32_t entries);
   void ioDestroy(ContextHandle &context);
@@ -114,6 +135,7 @@ class SimulatedLibaio {
   uint64_t nextContextId = 1;
   SimulatedKernelAioPath kernelPath;
   CPUStagedRuntimePath runtimePath;
+  LowerSubmitObserver lowerSubmitObserver;
   std::unordered_map<uint64_t, ContextState> contexts;
   std::unordered_map<uint64_t, std::shared_ptr<ContextHandle::State>>
       activeContexts;

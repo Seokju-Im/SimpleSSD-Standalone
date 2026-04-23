@@ -19,7 +19,7 @@ DirectGdsRuntimePath::CompletionResult DirectGdsRuntimePath::onKernelCompletion(
     throw std::overflow_error("visible tick would overflow");
   }
 
-  return CompletionResult{requestId, completeTick,
+  return CompletionResult{requestId, completeTick, completeTick, completeTick,
                           completeTick + params.directTailNs};
 }
 

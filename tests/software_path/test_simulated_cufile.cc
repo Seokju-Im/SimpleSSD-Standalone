@@ -96,6 +96,8 @@ void runSimulatedCuFileTests() {
   auto done = cufile.wait(ctx);
   assert(done.ready);
   assert(done.requestId == 7);
+  assert(done.storageDoneTick == 1500);
+  assert(done.gpuArrivedTick == 1500);
   assert(done.completeTick == 1500);
   assert(done.visibleTick == 2000);
 
@@ -105,6 +107,8 @@ void runSimulatedCuFileTests() {
   auto mappedDone = cufile.wait(ctx);
   assert(mappedDone.ready);
   assert(mappedDone.requestId == 8);
+  assert(mappedDone.storageDoneTick == 2300);
+  assert(mappedDone.gpuArrivedTick == 2300);
   assert(mappedDone.completeTick == 2300);
   assert(mappedDone.visibleTick == 2800);
 
@@ -136,6 +140,8 @@ void runSimulatedCuFileTests() {
   auto recovered = cufile.wait(ctx);
   assert(recovered.ready);
   assert(recovered.requestId == 13);
+  assert(recovered.storageDoneTick == 2600);
+  assert(recovered.gpuArrivedTick == 2600);
   assert(recovered.completeTick == 2600);
   assert(recovered.visibleTick == 3100);
 
@@ -189,6 +195,8 @@ void runSimulatedCuFileTests() {
   auto safeDone = rollbackCuFile.wait(safeCtx);
   assert(safeDone.ready);
   assert(safeDone.requestId == 101);
+  assert(safeDone.storageDoneTick == 4001);
+  assert(safeDone.gpuArrivedTick == 4001);
   assert(safeDone.completeTick == 4001);
   assert(safeDone.visibleTick == 4002);
 

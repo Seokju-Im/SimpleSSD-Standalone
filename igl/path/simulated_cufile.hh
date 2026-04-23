@@ -19,15 +19,23 @@ class SimulatedCuFile {
 
   struct WaitResult {
     WaitResult() = default;
-    WaitResult(bool ready, uint64_t requestId, uint64_t completeTick,
+    WaitResult(bool ready,
+               uint64_t requestId,
+               uint64_t storageDoneTick,
+               uint64_t gpuArrivedTick,
+               uint64_t completeTick,
                uint64_t visibleTick)
         : ready(ready),
           requestId(requestId),
+          storageDoneTick(storageDoneTick),
+          gpuArrivedTick(gpuArrivedTick),
           completeTick(completeTick),
           visibleTick(visibleTick) {}
 
     bool ready = false;
     uint64_t requestId = 0;
+    uint64_t storageDoneTick = 0;
+    uint64_t gpuArrivedTick = 0;
     uint64_t completeTick = 0;
     uint64_t visibleTick = 0;
   };

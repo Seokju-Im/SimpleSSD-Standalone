@@ -30,6 +30,7 @@ const char NAME_LATENCY_LOG_FILE[] = "LatencyLogFile";
 const char NAME_PROGRESS_PERIOD[] = "ProgressPeriod";
 const char NAME_INTERFACE[] = "Interface";
 const char NAME_SCHEDULER[] = "Scheduler";
+const char NAME_SOFTWARE_PATH[] = "SoftwarePath";
 const char NAME_SUBMISSION_LATENCY[] = "SubmissionLatency";
 const char NAME_COMPLETION_LATENCY[] = "CompletionLatency";
 
@@ -39,6 +40,7 @@ Config::Config() {
   progressPeriod = 0;
   interface = INTERFACE_NVME;
   scheduler = SCHEDULER_NOOP;
+  softwarePath = SOFTWARE_PATH_AIO;
 }
 
 bool Config::setConfig(const char *name, const char *value) {
@@ -68,6 +70,17 @@ bool Config::setConfig(const char *name, const char *value) {
   else if (MATCH_NAME(NAME_SCHEDULER)) {
     scheduler = (SCHEDULER)strtoul(value, nullptr, 10);
   }
+  else if (MATCH_NAME(NAME_SOFTWARE_PATH)) {
+    if (strcasecmp(value, "aio") == 0) {
+      softwarePath = SOFTWARE_PATH_AIO;
+    }
+    else if (strcasecmp(value, "nvfs") == 0) {
+      softwarePath = SOFTWARE_PATH_NVFS;
+    }
+    else {
+      softwarePath = SOFTWARE_PATH_NUM;
+    }
+  }
   else if (MATCH_NAME(NAME_SUBMISSION_LATENCY)) {
     submissionLatency = convertTime(value);
   }
@@ -87,6 +100,9 @@ void Config::update() {
   }
   if (interface >= INTERFACE_NUM) {
     SimpleSSD::panic("Invalid interface");
+  }
+  if (softwarePath >= SOFTWARE_PATH_NUM) {
+    SimpleSSD::panic("Invalid software path");
   }
 }
 
@@ -108,6 +124,9 @@ uint64_t Config::readUint(uint32_t idx) {
       break;
     case GLOBAL_SCHEDULER:
       ret = scheduler;
+      break;
+    case GLOBAL_SOFTWARE_PATH:
+      ret = softwarePath;
       break;
     case GLOBAL_SUBMISSION_LATENCY:
       ret = submissionLatency;

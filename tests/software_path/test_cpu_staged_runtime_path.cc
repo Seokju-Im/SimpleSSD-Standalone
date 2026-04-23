@@ -25,9 +25,11 @@ void runCPUStagedRuntimePathTests() {
   assert(runtime.params().stagingCapacityBytes == 512);
 
   const auto expected = modelCPUStaged(1000, 700, runtime.params());
-  const auto visibleTick = runtime.onKernelReapedCompletion(1000, 700);
+  const auto result = runtime.onKernelReapedCompletion(1000, 700);
 
-  assert(visibleTick == expected.visibleNs);
+  assert(result.storageDoneTick == expected.submitNs);
+  assert(result.gpuArrivedTick == expected.completeNs);
+  assert(result.visibleTick == expected.visibleNs);
   assert(runtime.pendingVisibleCount() == 0);
 
   CPUStagedParams invalidParams;

@@ -2,14 +2,20 @@
 
 #include <cassert>
 #include <memory>
+#include <utility>
 
 namespace IGL {
 
-AIOPath::AIOPath(Engine &e, BlockIOTarget &t, const CPUStagedParams &p)
+AIOPath::AIOPath(Engine &e,
+                 BlockIOTarget &t,
+                 const CPUStagedParams &p,
+                 LowerSubmitObserver lowerSubmitObserver,
+                 PathVisibilitySink visibilitySink)
     : engine(e),
       target(t),
-      libaio(p),
+      libaio(p, std::move(lowerSubmitObserver)),
       context(libaio.ioSetup(p.aioQD)),
+      visibilitySink(std::move(visibilitySink)),
       callbackGate(std::make_shared<CallbackGate>()) {}
 
 AIOPath::~AIOPath() {
@@ -79,6 +85,12 @@ void AIOPath::handleCompletion(uint64_t id) {
   const auto results = libaio.getEvents(context, 1, readyCount);
 
   for (const auto &result : results) {
+    if (visibilitySink) {
+      visibilitySink(PathVisibilityResult{
+          result.requestId, PathClass::CpuStagedAio, result.storageDoneTick,
+          result.gpuArrivedTick, result.visibleTick});
+    }
+
     auto iter = byRequestId.find(result.requestId);
     assert(iter != byRequestId.end());
 

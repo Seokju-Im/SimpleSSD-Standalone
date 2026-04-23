@@ -15,6 +15,8 @@ void runDirectGdsRuntimePathTests() {
 
   auto visible = runtime.onKernelCompletion(7, 10000);
   assert(visible.requestId == 7);
+  assert(visible.storageDoneTick == 10000);
+  assert(visible.gpuArrivedTick == 10000);
   assert(visible.completeTick == 10000);
   assert(visible.visibleTick == 10500);
   assert(runtime.pendingVisibleCount() == 0);

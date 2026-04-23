@@ -98,7 +98,8 @@ SimulatedCuFile::WaitResult SimulatedCuFile::wait(
     auto visible =
         runtime.onKernelCompletion(completions[0].requestId,
                                    completions[0].completeTick);
-    return WaitResult{true, visible.requestId, visible.completeTick,
+    return WaitResult{true, visible.requestId, visible.storageDoneTick,
+                      visible.gpuArrivedTick, visible.completeTick,
                       visible.visibleTick};
   } catch (...) {
     nvfs.restoreCompleted(ctx, completions[0]);

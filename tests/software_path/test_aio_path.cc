@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "igl/path/aio_path.hh"
+#include "igl/path/path_visibility_result.hh"
 #include "simplessd/sim/trace.hh"
 
 void runAIOPathTests();
@@ -64,7 +65,20 @@ class ThrowingOnceTarget : public FakeTarget {
   }
 
  private:
-  bool threwOnce = false;
+ bool threwOnce = false;
+};
+
+class SeamAwareTarget : public FakeTarget {
+ public:
+  explicit SeamAwareTarget(const bool &seamActive) : seamActive(seamActive) {}
+
+  void submitIO(BIL::BIO &bio) override {
+    assert(seamActive);
+    FakeTarget::submitIO(bio);
+  }
+
+ private:
+  const bool &seamActive;
 };
 
 }  // namespace
@@ -129,6 +143,61 @@ void assertQueueDepthDerivedFromConfig() {
     assert(secondThrew);
     assert(target.submitCount == 1);
     assert(target.submittedCopies.size() == 1);
+  });
+}
+
+void assertSubmitUsesLibaioLowerAwareSeam() {
+  expectChildExitZero([] {
+    Engine engine;
+    bool seamActive = false;
+    SeamAwareTarget target(seamActive);
+
+    IGL::CPUStagedParams params;
+    params.aioBlockSize = 256;
+    params.aioQD = 2;
+    params.stagingCapacityBytes = 512;
+    params.stagingServiceBWBytesPerNs = 10.0;
+    params.copyBWBytesPerNs = 1.0;
+    params.gapFixedNs = 10;
+
+    uint32_t seamEnterCount = 0;
+    uint32_t seamExitCount = 0;
+    uint64_t observedRequestId = 0;
+
+    IGL::AIOPath path(
+        engine, target, params,
+        {
+            [&](uint64_t requestId) {
+              assert(!seamActive);
+              seamActive = true;
+              seamEnterCount++;
+              observedRequestId = requestId;
+            },
+            [&](uint64_t requestId) {
+              assert(seamActive);
+              assert(requestId == observedRequestId);
+              seamActive = false;
+              seamExitCount++;
+            },
+        });
+
+    BIL::BIO bio;
+    bio.id = 41;
+    bio.type = BIL::BIO_READ;
+    bio.offset = 16384;
+    bio.length = 512;
+    bio.callback = [&](uint64_t) {};
+
+    path.submitIO(bio);
+
+    assert(!seamActive);
+    assert(seamEnterCount == 1);
+    assert(seamExitCount == 1);
+    assert(observedRequestId == bio.id);
+    assert(target.submitCount == 1);
+    assert(target.submittedBIOs.size() == 1);
+    assert(target.submittedCopies.size() == 1);
+    assert(target.submittedCopies[0].id == bio.id);
   });
 }
 
@@ -226,6 +295,48 @@ void assertLateLowerCallbackIgnoredAfterDestroy() {
     lowerCallback(lowerRequestId);
     assert(!userCallbackFired);
     assert(!engine.doNextEvent());
+  });
+}
+
+void assertVisibilitySinkReceivesThreeTicks() {
+  expectChildExitZero([] {
+    Engine engine;
+    FakeTarget target;
+
+    IGL::CPUStagedParams params;
+    params.aioBlockSize = 256;
+    params.aioQD = 2;
+    params.stagingCapacityBytes = 512;
+    params.stagingServiceBWBytesPerNs = 10.0;
+    params.copyBWBytesPerNs = 1.0;
+    params.gapFixedNs = 10;
+
+    std::vector<IGL::PathVisibilityResult> results;
+    IGL::AIOPath path(
+        engine, target, params, IGL::AIOPath::LowerSubmitObserver{},
+        [&](const IGL::PathVisibilityResult &result) {
+          results.push_back(result);
+        });
+
+    BIL::BIO bio;
+    bio.id = 55;
+    bio.type = BIL::BIO_READ;
+    bio.offset = 24576;
+    bio.length = 700;
+    bio.callback = [&](uint64_t) {};
+
+    path.submitIO(bio);
+    assert(results.empty());
+
+    target.submittedBIOs[0]->callback(target.submittedBIOs[0]->id);
+
+    const auto expected = IGL::modelCPUStaged(0, bio.length, params);
+    assert(results.size() == 1);
+    assert(results[0].requestId == bio.id);
+    assert(results[0].pathClass == IGL::PathClass::CpuStagedAio);
+    assert(results[0].storageDoneTick == 0);
+    assert(results[0].gpuArrivedTick == expected.completeNs);
+    assert(results[0].visibleTick == expected.visibleNs);
   });
 }
 
@@ -333,7 +444,9 @@ void runAIOPathTests() {
   assert(target.printStatsCount == 1);
   assert(out.str().find("fake-target-stats") != std::string::npos);
 
+  assertSubmitUsesLibaioLowerAwareSeam();
   assertQueueDepthDerivedFromConfig();
   assertSubmitCleanupOnTargetThrow();
   assertLateLowerCallbackIgnoredAfterDestroy();
+  assertVisibilitySinkReceivesThreeTicks();
 }

@@ -7,8 +7,10 @@
 
 namespace IGL {
 
-SimulatedLibaio::SimulatedLibaio(const CPUStagedParams &params)
-    : runtimePath(params) {}
+SimulatedLibaio::SimulatedLibaio(const CPUStagedParams &params,
+                                 LowerSubmitObserver lowerSubmitObserver)
+    : runtimePath(params),
+      lowerSubmitObserver(std::move(lowerSubmitObserver)) {}
 
 SimulatedLibaio::ContextHandle SimulatedLibaio::ioSetup(uint32_t entries) {
   auto state = std::make_shared<ContextHandle::State>(nextContextId++);
@@ -41,7 +43,10 @@ void SimulatedLibaio::submitRead(const ContextHandle &context,
                                  uint64_t submitTick) {
   const SimulatedKernelAioPath::LowerSubmitter noopLower =
       [](const SimulatedKernelAioPath::LowerSubmission &) {};
-  submitRead(context, requestId, size, submitTick, noopLower);
+  const size_t submitted =
+      submitReads(context, {ReadSubmission{requestId, size, submitTick}},
+                  noopLower);
+  assert(submitted == 1);
 }
 
 void SimulatedLibaio::submitRead(
@@ -91,8 +96,28 @@ size_t SimulatedLibaio::submitReads(
                                            submission.submitTick});
   }
 
+  const auto wrappedLowerSubmit = [this, &lowerSubmit](
+                                      const SimulatedKernelAioPath::LowerSubmission
+                                          &submission) {
+    if (lowerSubmitObserver.onEnter) {
+      lowerSubmitObserver.onEnter(submission.requestId);
+    }
+    try {
+      lowerSubmit(submission);
+    } catch (...) {
+      if (lowerSubmitObserver.onExit) {
+        lowerSubmitObserver.onExit(submission.requestId);
+      }
+      throw;
+    }
+    if (lowerSubmitObserver.onExit) {
+      lowerSubmitObserver.onExit(submission.requestId);
+    }
+  };
+
   const size_t submitted =
-      kernelPath.submitBatch(state.kernelCtx, kernelSubmissions, lowerSubmit);
+      kernelPath.submitBatch(state.kernelCtx, kernelSubmissions,
+                             wrappedLowerSubmit);
   for (size_t idx = 0; idx < submitted; ++idx) {
     const auto &submission = submissions[idx];
     auto inserted = state.requests.emplace(
@@ -138,10 +163,12 @@ SimulatedLibaio::GetEventsResult SimulatedLibaio::getEventsWithTimeout(
       auto requestIter = state.requests.find(event.requestId);
       assert(requestIter != state.requests.end());
 
-      const uint64_t visibleTick = runtimePath.onKernelReapedCompletion(
+      const auto runtimeResult = runtimePath.onKernelReapedCompletion(
           event.completeTick, requestIter->second.size);
       state.requests.erase(requestIter);
-      result.events.push_back(WaitResult{true, event.requestId, visibleTick});
+      result.events.push_back(WaitResult{
+          true, event.requestId, runtimeResult.storageDoneTick,
+          runtimeResult.gpuArrivedTick, runtimeResult.visibleTick});
     }
   } catch (...) {
     for (size_t idx = kernelResult.events.size(); idx > processed; --idx) {

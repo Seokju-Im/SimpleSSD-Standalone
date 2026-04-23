@@ -48,6 +48,9 @@ void runSimulatedLibaioTests() {
   auto loweredDone = libaio.wait(ioCtx);
   assert(loweredDone.ready);
   assert(loweredDone.requestId == 101);
+  assert(loweredDone.storageDoneTick == 1300);
+  assert(loweredDone.gpuArrivedTick >= loweredDone.storageDoneTick);
+  assert(loweredDone.visibleTick >= loweredDone.gpuArrivedTick);
   assert(loweredDone.visibleTick > 1300);
   assert(libaio.completedCount(ioCtx) == 0);
 
@@ -72,6 +75,12 @@ void runSimulatedLibaioTests() {
   assert(loweredSecond.ready);
   assert(loweredFirst.requestId == 102);
   assert(loweredSecond.requestId == 103);
+  assert(loweredFirst.storageDoneTick == 1500);
+  assert(loweredFirst.gpuArrivedTick >= loweredFirst.storageDoneTick);
+  assert(loweredFirst.visibleTick >= loweredFirst.gpuArrivedTick);
+  assert(loweredSecond.storageDoneTick == 1510);
+  assert(loweredSecond.gpuArrivedTick >= loweredSecond.storageDoneTick);
+  assert(loweredSecond.visibleTick >= loweredSecond.gpuArrivedTick);
   assert(loweredSecond.visibleTick > 1510);
 
   libaio.submitRead(ioCtx, 7, 700, 1000);
@@ -85,6 +94,9 @@ void runSimulatedLibaioTests() {
   auto done = libaio.wait(ioCtx);
   assert(done.ready);
   assert(done.requestId == 7);
+  assert(done.storageDoneTick == 1300);
+  assert(done.gpuArrivedTick >= done.storageDoneTick);
+  assert(done.visibleTick >= done.gpuArrivedTick);
   assert(done.visibleTick > 1300);
   assert(libaio.completedCount(ioCtx) == 0);
 
@@ -99,6 +111,8 @@ void runSimulatedLibaioTests() {
   assert(second.ready);
   assert(first.requestId == 8);
   assert(second.requestId == 9);
+  assert(first.storageDoneTick == 1600);
+  assert(second.storageDoneTick == 1700);
   assert(libaio.completedCount(ioCtx) == 0);
 
   libaio.submitRead(ioCtx, 11, 64, 1800);
@@ -117,6 +131,7 @@ void runSimulatedLibaioTests() {
   assert(limited.size() == 1);
   assert(limited[0].ready);
   assert(limited[0].requestId == 11);
+  assert(limited[0].storageDoneTick == 2000);
   assert(libaio.completedCount(ioCtx) == 1);
 
   std::vector<IGL::SimulatedLibaio::WaitResult> rest =
@@ -124,6 +139,7 @@ void runSimulatedLibaioTests() {
   assert(rest.size() == 1);
   assert(rest[0].ready);
   assert(rest[0].requestId == 12);
+  assert(rest[0].storageDoneTick == 2100);
   assert(libaio.completedCount(ioCtx) == 0);
 
   libaio.submitRead(ioCtx, 13, 64, 2200);
@@ -140,6 +156,7 @@ void runSimulatedLibaioTests() {
   assert(timedOut.events.size() == 1);
   assert(timedOut.events[0].ready);
   assert(timedOut.events[0].requestId == 13);
+  assert(timedOut.events[0].storageDoneTick == 2400);
   assert(!timedOut.wouldBlock);
   assert(timedOut.timedOut);
   assert(libaio.completedCount(ioCtx) == 0);

@@ -2,13 +2,14 @@
 
 namespace IGL {
 
-uint64_t CPUStagedRuntimePath::onKernelReapedCompletion(
+CPUStagedRuntimeResult CPUStagedRuntimePath::onKernelReapedCompletion(
     uint64_t kernelCompleteTick, uint64_t size) {
   pendingVisible++;
   try {
     const auto result = modelCPUStaged(kernelCompleteTick, size, storedParams);
     pendingVisible--;
-    return result.visibleNs;
+    return CPUStagedRuntimeResult{result.submitNs, result.completeNs,
+                                  result.visibleNs};
   } catch (...) {
     pendingVisible--;
     throw;
