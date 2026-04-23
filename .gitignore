@@ -1,4 +1,5 @@
 # CMake Temporary Files
+build/
 CMakeFiles/
 *.cmake
 CMakeCache.txt
